@@ -194,5 +194,16 @@ dispose()
 assert(routes.length === 0, 'dispose 后路由被清理')
 assert(tools.length === 0, 'dispose 后工具被清理')
 
+// 回归：包里的 JSON 不能带 UTF-8 BOM（Windows 上 PowerShell 写文件很容易带，
+// DSH 读 package.json 会直接报 "Unexpected token '﻿'" 并让整个插件失效）
+{
+  const root = new URL('..', import.meta.url)
+  for (const rel of ['package.json', 'config.example.json', 'locale/zh.json', 'locale/en.json']) {
+    const buf = await fs.readFile(new URL(rel, root))
+    assert(!(buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf), `${rel} 不能带 BOM`)
+    JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, ''))
+  }
+}
+
 await fs.rm(STATE, { recursive: true, force: true })
 console.log('\n全部通过 ✓')
