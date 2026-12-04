@@ -1,0 +1,3 @@
+- insert:
+    - id: ai-roundtable
+      name: '@local/dsh-ai-roundtable'

@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 圆桌 · Kimi × Cursor</title>
+<style>
+  :root{
+    --bg:#0a0d14; --bg2:#0e131d; --card:#111827cc; --line:#1f2a3d;
+    --txt:#e6edf7; --dim:#8b9bb4; --dim2:#5f6f88;
+    --kimi:#7c8cff; --kimi2:#3f5bd9; --cursor:#39d3c3; --cursor2:#138a83;
+    --human:#f0b45c; --accent:#8b5cf6;
+    --ok:#34d399; --warn:#fbbf24; --err:#f87171;
+    --r:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:
+      radial-gradient(1200px 600px at 15% -10%, #1b1a3f66, transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, #0d3b3a55, transparent 55%),
+      linear-gradient(180deg,#0a0d14,#080b11 60%);
+    color:var(--txt);
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    font-size:14.5px; line-height:1.65;
+  }
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#243049;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-thumb:hover{background:#31415f;background-clip:padding-box}
+  .app{max-width:1480px;margin:0 auto;padding:18px 22px 0;min-height:100vh;display:flex;flex-direction:column}
+
+  /* topbar */
+  .top{display:flex;align-items:center;gap:14px;padding:10px 4px 18px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:38px;height:38px;border-radius:12px;position:relative;
+    background:conic-gradient(from 210deg,#8b5cf6,#22d3ee,#f0b45c,#8b5cf6);
+    box-shadow:0 0 22px #8b5cf655; display:grid;place-items:center;color:#0b0e14;font-weight:800;font-size:15px}
+  .logo::after{content:"⌬";}
+  .brand h1{font-size:19px;margin:0;letter-spacing:.5px;font-weight:700}
+  .brand p{margin:0;font-size:12px;color:var(--dim);letter-spacing:.3px}
+  .spacer{flex:1}
+  .chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;
+    border:1px solid var(--line);background:#0f1522cc;font-size:12.5px;color:var(--dim);white-space:nowrap}
+  .chip b{color:var(--txt);font-weight:600}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dim2);flex:none}
+  .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+  .dot.err{background:var(--err);box-shadow:0 0 8px var(--err)}
+  .dot.live{animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  button{font-family:inherit;font-size:13.5px;border-radius:11px;border:1px solid var(--line);
+    background:#141b2a;color:var(--txt);padding:9px 15px;cursor:pointer;transition:.18s;display:inline-flex;align-items:center;gap:7px}
+  button:hover:not(:disabled){border-color:#33415c;background:#18202f;transform:translateY(-1px)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:linear-gradient(135deg,#7c3aed,#4f46e5 55%,#0891b2);border-color:transparent;font-weight:600;
+    box-shadow:0 6px 24px #4f46e540}
+  button.primary:hover:not(:disabled){filter:brightness(1.1)}
+  button.danger{color:#ffb4b4;border-color:#5b2b2b;background:#2a1414}
+  button.ghost{background:transparent}
+  .icon{font-size:14px;line-height:1}
+
+  /* layout */
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:18px;flex:1;min-height:0;padding-bottom:18px}
+  @media (max-width:1080px){.grid{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,#0f1522e6,#0b0f18e6);border:1px solid var(--line);
+    border-radius:var(--r);backdrop-filter:blur(8px);box-shadow:0 12px 40px #0006}
+  .card-h{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #182132;font-weight:600;font-size:13.5px;color:#c7d2e6;letter-spacing:.4px}
+  .card-h .spacer{flex:1}
+  .card-h small{font-weight:400;color:var(--dim2);font-size:12px}
+
+  /* transcript */
+  .stage{display:flex;flex-direction:column;min-height:0}
+  .transcript{overflow:auto;padding:20px 22px 26px;flex:1;min-height:420px;max-height:calc(100vh - 250px)}
+  .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);text-align:center;padding:40px 20px}
+  .empty .big{font-size:44px;opacity:.5}
+  .empty p{margin:0;max-width:420px;font-size:13.5px;line-height:1.8}
+  .empty .hint{font-size:12px;color:var(--dim2)}
+
+  .round-sep{display:flex;align-items:center;gap:12px;margin:26px 0 18px;color:var(--dim2);font-size:12px;letter-spacing:2px}
+  .round-sep::before,.round-sep::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#1e293b,transparent)}
+  .round-sep:first-child{margin-top:0}
+
+  .msg{display:flex;gap:12px;margin:0 0 22px;animation:in .35s ease both}
+  @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .avatar{width:34px;height:34px;border-radius:11px;flex:none;display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:2px;color:#0b0e14}
+  .av-kimi{background:linear-gradient(135deg,#a5b4fc,#6366f1);box-shadow:0 4px 16px #6366f155}
+  .av-cursor{background:linear-gradient(135deg,#5eead4,#14b8a6);box-shadow:0 4px 16px #14b8a655}
+  .av-human{background:linear-gradient(135deg,#fcd34d,#f59e0b);box-shadow:0 4px 16px #f59e0b55}
+  .msg-body{flex:1;min-width:0}
+  .msg-head{display:flex;align-items:center;gap:9px;margin-bottom:5px;flex-wrap:wrap}
+  .who{font-weight:700;font-size:13.5px}
+  .who.kimi{color:#a5b4fc}.who.cursor{color:#5eead4}.who.human{color:#fcd34d}
+  .model{font-size:11px;color:var(--dim2);padding:1px 7px;border:1px solid #1f2a3d;border-radius:999px}
+  .bubble{background:#0e1523;border:1px solid #1b2537;border-radius:4px 14px 14px 14px;padding:13px 16px;font-size:14.5px;color:#dbe5f3;
+    position:relative;overflow-wrap:break-word;word-break:break-word}
+  .bubble.kimi{border-left:2px solid #6366f1}
+  .bubble.cursor{border-left:2px solid #14b8a6}
+  .bubble.human{border-left:2px solid #f59e0b;background:#1a1509}
+  .bubble .md p{margin:0 0 8px}.bubble .md p:last-child{margin:0}
+  .bubble .md ul,.bubble .md ol{margin:6px 0 8px;padding-left:22px}
+  .bubble .md li{margin:2px 0}
+  .bubble .md code{background:#1a2333;padding:1px 5px;border-radius:5px;font-size:13px;font-family:Consolas,monospace}
+  .bubble .md pre{background:#0a0f18;border:1px solid #1b2537;border-radius:10px;padding:12px;overflow:auto;font-size:13px}
+  .bubble .md pre code{background:none;padding:0}
+  .bubble .md strong{color:#fff}
+  .bubble .md h1,.bubble .md h2,.bubble .md h3{margin:10px 0 6px;font-size:15px}
+  .streaming .bubble::after{content:"▍";display:inline-block;margin-left:2px;color:var(--accent);animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .cursor-note{font-size:12px;color:#5eead4cc;margin-bottom:6px;display:flex;align-items:center;gap:7px}
+  .cursor-note .spin{width:10px;height:10px;border:2px solid #14b8a644;border-top-color:#14b8a6;border-radius:50%;animation:rot 1s linear infinite}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  .thinking{margin-bottom:8px}
+  .thinking summary{cursor:pointer;font-size:12px;color:var(--dim2);user-select:none}
+  .thinking .t-body{font-size:12.5px;color:#7b8aa3;white-space:pre-wrap;margin-top:6px;border-left:2px solid #24304a;padding-left:10px}
+  .errbox{border-left:2px solid var(--err);background:#2a1315;color:#ffb4b4;padding:10px 14px;border-radius:4px 12px 12px 12px;font-size:13px}
+
+  /* composer */
+  .composer{border-top:1px solid #182132;padding:14px 16px;display:flex;gap:10px;align-items:flex-end;background:#0b1019}
+  .composer textarea{flex:1;resize:none;min-height:44px;max-height:140px;background:#0e1523;border:1px solid #1f2a3d;color:var(--txt);
+    border-radius:12px;padding:11px 14px;font-family:inherit;font-size:14px;outline:none;transition:.2s}
+  .composer textarea:focus{border-color:#3b4a6b;box-shadow:0 0 0 3px #6366f114}
+  .composer .go{height:44px;padding:0 18px}
+
+  /* sidebar */
+  .side{display:flex;flex-direction:column;gap:16px;min-height:0}
+  .side .card{padding:16px 16px 18px}
+  .side h3{margin:0 0 12px;font-size:13px;color:#c7d2e6;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+  .side h3::before{content:"";width:3px;height:13px;border-radius:2px;background:linear-gradient(#8b5cf6,#22d3ee)}
+  label.f{display:block;font-size:12px;color:var(--dim);margin:10px 0 6px}
+  input[type=text],input[type=number],select,.ta{width:100%;background:#0e1523;border:1px solid #1f2a3d;color:var(--txt);border-radius:10px;
+    padding:9px 12px;font-family:inherit;font-size:13.5px;outline:none}
+  input:focus,.ta:focus,select:focus{border-color:#3b4a6b}
+  .ta{resize:vertical;min-height:64px;line-height:1.6}
+  .row2{display:flex;gap:10px}
+  .row2>div{flex:1}
+  .pcard{border:1px solid #1b2537;border-radius:13px;padding:12px 13px;margin-bottom:10px;background:#0d1320;transition:.2s}
+  .pcard.on{border-color:#2b3b5c;background:#0f1726}
+  .pcard-h{display:flex;align-items:center;gap:10px}
+  .pcard-h .nm{font-weight:600;font-size:13.5px}
+  .pcard-h .sub{font-size:11.5px;color:var(--dim2)}
+  .pcard .st{margin-left:auto;font-size:11px;display:flex;align-items:center;gap:6px;color:var(--dim)}
+  .switch{position:relative;width:38px;height:21px;border-radius:999px;background:#263248;cursor:pointer;transition:.2s;flex:none}
+  .switch::after{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:#8b9bb4;top:3px;left:3px;transition:.2s}
+  .switch.on{background:#3b4b8f}
+  .switch.on::after{left:20px;background:#c7d2ff}
+  .meta{font-size:12px;color:var(--dim2);line-height:1.8}
+  .meta b{color:#b9c6dc;font-weight:500}
+  .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--dim);padding:4px 0}
+  .kv b{color:var(--txt);font-weight:500;text-align:right}
+  .tip{font-size:11.5px;color:var(--dim2);line-height:1.7;margin-top:8px}
+  .toast-wrap{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:99}
+  .toast{background:#1a1010;border:1px solid #5b2b2b;color:#ffc9c9;padding:11px 15px;border-radius:11px;font-size:13px;box-shadow:0 10px 30px #0008;animation:in .3s}
+  .foot{padding:0 4px 14px;font-size:11.5px;color:var(--dim2);display:flex;gap:16px;flex-wrap:wrap}
+  .foot span{display:inline-flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="brand">
+      <div class="logo"></div>
+      <div><h1>AI 圆桌</h1><p>Kimi × Cursor · 同一份上下文里的研讨</p></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="chips">
+      <span class="chip"><span class="dot" id="sseDot"></span><span id="sseTxt">连接中…</span></span>
+      <span class="chip" id="statusChip"><span class="dot" id="stDot"></span><b id="stTxt">空闲</b></span>
+      <span class="chip" id="roundChip" style="display:none">第 <b id="roundNow">0</b>/<b id="roundTotal">0</b> 轮</span>
+    </div>
+    <div class="actions">
+      <button id="btnStart" class="primary"><span class="icon">▶</span>开始研讨</button>
+      <button id="btnStop" class="danger" style="display:none"><span class="icon">■</span>停止</button>
+      <button id="btnReset" class="ghost"><span class="icon">↺</span>重置</button>
+      <button id="btnExport" class="ghost"><span class="icon">↓</span>导出</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card stage">
+      <div class="card-h"><span>研讨记录</span><small id="topicLabel"></small><span class="spacer"></span><small id="msgCount"></small></div>
+      <div id="transcript" class="transcript"></div>
+      <div class="composer">
+        <textarea id="sayBox" placeholder="以主持人身份插话（会加入共享上下文，下一轮 AI 都能看到）… Ctrl+Enter 发送"></textarea>
+        <button id="btnSay" class="go">插话</button>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h3>研讨设置</h3>
+        <label class="f">话题</label>
+        <textarea id="topic" class="ta" placeholder="想让两个 AI 讨论什么？"></textarea>
+        <div class="row2">
+          <div><label class="f">轮数</label><input id="rounds" type="number" min="1" max="8" value="3"></div>
+          <div><label class="f">发言顺序</label>
+            <select id="orderSel">
+              <option value="kimi,cursor">Kimi → Cursor</option>
+              <option value="cursor,kimi">Cursor → Kimi</option>
+            </select>
+          </div>
+        </div>
+        <label class="f">角色设定</label>
+        <textarea id="roleKimi" class="ta" placeholder="Kimi 的角色"></textarea>
+        <textarea id="roleCursor" class="ta" style="margin-top:8px" placeholder="Cursor 的角色"></textarea>
+      </div>
+
+      <div class="card">
+        <h3>参与者</h3>
+        <div class="pcard on" id="pkimi">
+          <div class="pcard-h">
+            <div class="av-kimi avatar" style="width:30px;height:30px;border-radius:9px;font-size:12px">K</div>
+            <div><div class="nm">Kimi</div><div class="sub">月之暗面 · K3.1 Pro</div></div>
+            <div class="st"><span class="dot ok"></span>官方 API</div>
+          </div>
+        </div>
+        <div class="pcard on" id="pcursor">
+          <div class="pcard-h">
+            <div class="av-cursor avatar" style="width:30px;height:30px;border-radius:9px;font-size:12px">C</div>
+            <div><div class="nm">Cursor</div><div class="sub">Cursor CLI · 本机 Cursor Build 内核</div></div>
+            <div class="switch on" id="cursorSwitch"></div>
+          </div>
+          <div class="meta" id="cursorMeta" style="margin-top:9px">检测登录状态…</div>
+          <div style="margin-top:9px"><button class="ghost" id="btnCheckCursor" style="font-size:12px;padding:6px 11px">检查 Cursor CLI</button></div>
+        </div>
+        <div class="tip" id="tipBox">Kimi 走官方接口直接对话；Cursor 通过本机安装的 Cursor CLI（Cursor Build 内核）发言，两者共享同一份对话记录。</div>
+      </div>
+
+      <div class="card">
+        <h3>运行状态</h3>
+        <div class="kv"><span>状态</span><b id="kvStatus">空闲</b></div>
+        <div class="kv"><span>轮次</span><b id="kvRound">—</b></div>
+        <div class="kv"><span>消息数</span><b id="kvMsgs">0</b></div>
+        <div class="kv"><span>最近活动</span><b id="kvLast">—</b></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span>⌬ Kimi K3.1 Pro · 官方 API 流式输出</span>
+    <span>⊕ Cursor · CLI 实时驱动</span>
+    <span id="footHint">随时可以暂停、重置或导出记录</span>
+  </div>
+</div>
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = { messages: [], status: "idle", round: 0, total_rounds: 3, topic: "", order: [],
+  cursor_enabled: true, live: {}, notes: {}, thinking: {}, open_bubbles: {} };
+
+function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function md(s){
+  let t = esc(s||"");
+  t = t.replace(/```([\s\S]*?)```/g, (m,c)=>`<pre><code>${c.replace(/^\n/,"")}</code></pre>`);
+  t = t.replace(/`([^`\n]+)`/g, (m,c)=>`<code>${c}</code>`);
+  t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  t = t.replace(/(^|\n)### (.+)/g, "$1<h3>$2</h3>");
+  t = t.replace(/(^|\n)## (.+)/g, "$1<h2>$2</h2>");
+  t = t.replace(/(^|\n)# (.+)/g, "$1<h1>$2</h1>");
+  // multi-line list handling
+  t = t.split("\n").map(line=>{
+    const m = line.match(/^\s*([-*]|\d+\.)\s+(.*)$/);
+    if(!m) return line;
+    return `<li>${m[2]}</li>`;
+  }).join("\n");
+  t = t.replace(/(<li>[\s\S]*?<\/li>)(\n<li>[\s\S]*?<\/li>)*/g, m=>`<ul>${m.replace(/\n/g,"")}</ul>`);
+  t = t.split(/\n{2,}/).map(p=>p.startsWith("<")?p:`<p>${p.replace(/\n/g,"<br>")}</p>`).join("\n");
+  return t;
+}
+
+function labels(){ return {kimi:"Kimi", cursor:"Cursor", human:"主持人"}; }
+
+/* ---------------- rendering ---------------- */
+function bubbleHTML(spk, model){
+  const av = spk==="kimi"?"av-kimi":spk==="cursor"?"av-cursor":"av-human";
+  const letter = spk==="kimi"?"K":spk==="cursor"?"C":"主";
+  const who = spk==="kimi"?"Kimi":spk==="cursor"?"Cursor":"主持人";
+  return `<div class="msg" data-spk="${spk}">
+    <div class="avatar ${av}">${letter}</div>
+    <div class="msg-body">
+      <div class="msg-head"><span class="who ${spk}">${who}</span>${model?`<span class="model">${esc(model)}</span>`:""}</div>
+      <div class="bubble ${spk}"><div class="md"></div></div>
+      <div class="extras"></div>
+    </div>
+  </div>`;
+}
+
+function renderAll(){
+  const box = $("#transcript");
+  if(!state.messages.length){ box.innerHTML = emptyHTML(); return; }
+  let html = "", cur = null;
+  for(const m of state.messages){
+    if(m.round !== cur){ cur = m.round; html += `<div class="round-sep">第 ${m.round} 轮</div>`; }
+    html += bubbleHTML(m.speaker, m.model);
+    const wrap = document.createElement("div"); // temp to fill content
+    wrap.innerHTML = md(m.content);
+    html = html.replace(/<div class="md"><\/div>(?![\s\S]*<div class="md"><\/div>)/, `<div class="md">${wrap.innerHTML}</div>`);
+  }
+  box.innerHTML = html;
+  box.scrollTop = box.scrollHeight;
+}
+
+function emptyHTML(){
+  return `<div class="empty"><div class="big">⌬</div>
+    <p>填好右侧话题，点「开始研讨」。Kimi 与 Cursor 会轮流发言，彼此能看到对方说过的话，形成一场有来有回的圆桌讨论。</p>
+    <p class="hint">默认 3 轮 · 你也可以在讨论中途以「主持人」身份插话</p></div>`;
+}
+
+function appendMsgEl(m){
+  const box = $("#transcript");
+  if(state.messages.length <= 1 && box.querySelector(".empty")) box.innerHTML = "";
+  const last = state.messages.length > 0 ? state.messages[state.messages.length-1] : null;
+  const wrap = document.createElement("div");
+  wrap.innerHTML = bubbleHTML(m.speaker, m.model);
+  const el = wrap.firstElementChild;
+  el.querySelector(".md").innerHTML = md(m.content);
+  const prev = [...box.querySelectorAll(".round-sep")].pop();
+  const lastRound = prev ? parseInt(prev.textContent.replace(/\D/g,"")) : null;
+  if(m.round !== lastRound){
+    const sep = document.createElement("div");
+    sep.className = "round-sep"; sep.textContent = `第 ${m.round} 轮`;
+    box.appendChild(sep);
+  }
+  box.appendChild(el);
+  el.scrollIntoView({block:"end", behavior:"smooth"});
+  return el;
+}
+
+function ensureStreaming(id, spk, model){
+  let el = document.querySelector(`[data-live="${id}"]`);
+  if(el) return el;
+  const box = $("#transcript");
+  if(box.querySelector(".empty")) box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.innerHTML = bubbleHTML(spk, model);
+  el = wrap.firstElementChild;
+  el.dataset.live = id;
+  el.classList.add("streaming");
+  const note = document.createElement("div");
+  note.className = "cursor-note"; note.style.display = "none";
+  note.innerHTML = `<span class="spin"></span><span class="ntext"></span>`;
+  el.querySelector(".extras").appendChild(note);
+  const th = document.createElement("details");
+  th.className = "thinking"; th.style.display = "none";
+  th.innerHTML = `<summary>思考过程</summary><div class="t-body"></div>`;
+  el.querySelector(".msg-body").insertBefore(th, el.querySelector(".bubble"));
+  box.appendChild(el);
+  el.scrollIntoView({block:"end", behavior:"smooth"});
+  return el;
+}
+
+/* ---------------- events ---------------- */
+function setStatus(st, round){
+  state.status = st; state.round = round ?? state.round;
+  const map = {idle:"空闲", running:"研讨中", done:"已完成", stopped:"已停止", error:"出错"};
+  $("#stTxt").textContent = map[st] || st;
+  const d = $("#stDot");
+  d.className = "dot " + (st==="running"?"warn live":st==="done"?"ok":st==="error"?"err":"");
+  $("#kvStatus").textContent = map[st] || st;
+  $("#kvRound").textContent = st==="idle" ? "—" : `第 ${state.round} / ${state.total_rounds} 轮`;
+  $("#roundChip").style.display = (st==="running"||st==="done"||st==="stopped") ? "" : "none";
+  $("#roundNow").textContent = state.round; $("#roundTotal").textContent = state.total_rounds;
+  $("#btnStart").style.display = st==="running" ? "none" : "";
+  $("#btnStop").style.display = st==="running" ? "" : "none";
+  $("#btnStart").textContent = (st==="stopped"||st==="done") ? "重新开始" : "开始研讨";
+  $("#btnStart").innerHTML = `<span class="icon">▶</span>` + ((st==="stopped"||st==="done") ? "重新开始" : "开始研讨");
+  document.querySelectorAll(".setup input, .setup textarea, #topic, #rounds, #orderSel, #roleKimi, #roleCursor").forEach(e=>{});
+  $("#topic").disabled = st==="running"; $("#rounds").disabled = st==="running";
+  $("#orderSel").disabled = st==="running"; $("#roleKimi").disabled = st==="running"; $("#roleCursor").disabled = st==="running";
+}
+
+function refreshCounts(){
+  const n = state.messages.length;
+  $("#kvMsgs").textContent = n;
+  $("#msgCount").textContent = n ? n + " 条发言" : "";
+  if(n){ const last = state.messages[n-1]; $("#kvLast").textContent = labels()[last.speaker] + " · " + new Date((last.ts||Date.now()/1000)*1000).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}); }
+}
+
+function toast(msg){
+  const w = $("#toasts"); const t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg; w.appendChild(t);
+  setTimeout(()=>{t.style.opacity="0"; t.style.transition="opacity .4s"; setTimeout(()=>t.remove(),420);}, 5200);
+}
+
+function fillSetup(){
+  $("#topic").value = state.topic || "";
+  $("#rounds").value = state.total_rounds || 3;
+  if(state.roles){ $("#roleKimi").value = state.roles.kimi || ""; $("#roleCursor").value = state.roles.cursor || ""; }
+  const ord = (state.order||[]).join(",");
+  $("#orderSel").value = ord.includes("cursor,kimi") ? "cursor,kimi" : "kimi,cursor";
+  $("#topicLabel").textContent = state.topic || "";
+}
+
+function onState(s){
+  Object.assign(state, s);
+  fillSetup(); refreshCounts(); setStatus(s.status, s.round);
+  // full re-render only when no live bubbles
+  renderAll(); refreshCounts();
+}
+
+function connect(){
+  const es = new EventSource("api/events");
+  es.addEventListener("state", e=>{ onState(JSON.parse(e.data)); });
+  es.addEventListener("status", e=>{ const d=JSON.parse(e.data); setStatus(d.status, d.round); });
+  es.addEventListener("msg_start", e=>{
+    const d = JSON.parse(e.data);
+    const el = ensureStreaming(d.id, d.speaker, d.model);
+    el.querySelector(".md").innerHTML = "";
+    el.querySelector(".cursor-note").style.display = d.speaker==="cursor" ? "flex" : "none";
+  });
+  es.addEventListener("delta", e=>{
+    const d = JSON.parse(e.data);
+    const el = document.querySelector(`[data-live="${d.id}"]`);
+    if(!el) return;
+    const mdEl = el.querySelector(".md");
+    mdEl.dataset.raw = (mdEl.dataset.raw||"") + (d.text||"");
+    mdEl.innerHTML = md(mdEl.dataset.raw);
+    el.scrollIntoView({block:"end", behavior:"smooth"});
+  });
+  es.addEventListener("thinking", e=>{
+    const d = JSON.parse(e.data);
+    const el = document.querySelector(`[data-live="${d.id}"]`);
+    if(!el) return;
+    const th = el.querySelector(".thinking");
+    th.style.display = "block";
+    th.querySelector(".t-body").textContent = d.text || "";
+  });
+  es.addEventListener("cursor_progress", e=>{
+    const d = JSON.parse(e.data);
+    const el = document.querySelector(`[data-live="${d.id}"]`);
+    if(!el) return;
+    const n = el.querySelector(".cursor-note");
+    n.style.display = d.text ? "flex" : "none";
+    n.querySelector(".ntext").textContent = d.text || "";
+  });
+  es.addEventListener("msg_end", e=>{
+    const m = JSON.parse(e.data);
+    const el = document.querySelector(`[data-live="${m.id}"]`) || ensureStreaming(m.id, m.speaker, m.model);
+    el.classList.remove("streaming");
+    el.querySelector(".cursor-note").style.display = "none";
+    if(m.error){
+      el.querySelector(".bubble").outerHTML = `<div class="errbox">${esc(m.error)}</div>`;
+    } else {
+      el.querySelector(".md").innerHTML = md(m.content);
+    }
+    delete el.dataset.live;
+    if(!m.error && m.speaker !== "human"){ state.messages.push(m); }
+    if(m.speaker === "human"){
+      const exists = state.messages.some(x => x.id === m.id);
+      if(!exists) state.messages.push(m);
+    }
+    if(m.error) state.messages.push({speaker:m.speaker, round:m.round, content:m.content||"", error:true, ts:Date.now()/1000});
+    refreshCounts();
+  });
+  es.addEventListener("error", e=>{
+    try{ const d = JSON.parse(e.data); toast((d.speaker?labels()[d.speaker]+"：" : "") + d.message); }catch(_){ }
+  });
+  es.addEventListener("info", e=>{ try{ toast(JSON.parse(e.data).text); }catch(_){} });
+  es.onerror = ()=>{ $("#sseDot").className="dot err"; $("#sseTxt").textContent="连接断开，重连中"; };
+  es.onopen = ()=>{ $("#sseDot").className="dot ok"; $("#sseTxt").textContent="已连接"; };
+}
+
+/* ---------------- actions ---------------- */
+async function post(url, body){
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})});
+  return r.json();
+}
+
+$("#btnStart").onclick = async ()=>{
+  const topic = $("#topic").value.trim();
+  if(!topic){ toast("请先填写话题"); $("#topic").focus(); return; }
+  const order = $("#orderSel").value.split(",");
+  const res = await post("api/start", {
+    topic, rounds: parseInt($("#rounds").value)||3, order,
+    roles: {kimi: $("#roleKimi").value, cursor: $("#roleCursor").value},
+    cursor_enabled: state.cursor_enabled !== false
+  });
+  if(!res.ok){ toast(res.message || "启动失败"); return; }
+  $("#transcript").innerHTML = emptyHTML();
+  state.messages = []; refreshCounts();
+  setStatus("running", 1);
+  refreshCursorStatus();
+};
+$("#btnStop").onclick = ()=>{ post("api/stop"); };
+$("#btnReset").onclick = async ()=>{
+  if(!confirm("清空当前研讨记录？")) return;
+  await post("api/reset");
+  state.messages=[]; renderAll(); refreshCounts(); setStatus("idle",0);
+};
+$("#btnExport").onclick = async ()=>{
+  const r = await fetch("api/export"); const d = await r.json();
+  const blob = new Blob([d.markdown||""], {type:"text/markdown;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "AI圆桌-" + (state.topic||"研讨").slice(0,20).replace(/[\\/:*?"<>|]/g,"") + ".md";
+  a.click(); URL.revokeObjectURL(a.href);
+  toast("已导出 Markdown");
+};
+async function sayNow(){
+  const box = $("#sayBox"); const text = box.value.trim();
+  if(!text) return;
+  const r = await post("api/say", {text});
+  if(r.ok){ box.value=""; }
+}
+$("#btnSay").onclick = sayNow;
+$("#sayBox").addEventListener("keydown", e=>{ if(e.key==="Enter" && (e.ctrlKey||e.metaKey)){ e.preventDefault(); sayNow(); }});
+$("#sayBox").addEventListener("input", ()=>{ const b=$("#sayBox"); b.style.height="auto"; b.style.height=Math.min(140,b.scrollHeight)+"px"; });
+
+$("#cursorSwitch").onclick = ()=>{
+  state.cursor_enabled = !state.cursor_enabled;
+  $("#cursorSwitch").classList.toggle("on", state.cursor_enabled);
+  $("#pcursor").classList.toggle("on", state.cursor_enabled);
+};
+$("#btnCheckCursor").onclick = async ()=>{ toast("正在检查 Cursor CLI…"); await post("api/cursor/check"); };
+
+async function refreshCursorStatus(){
+  try{
+    const r = await fetch("api/cursor/status"); const d = await r.json();
+    const meta = $("#cursorMeta"), dot = $("#pcursor .dot");
+    if(d.logged_in){ meta.innerHTML = "已登录 · 可自动发言"; if(dot) dot.className="dot ok"; }
+    else if(d.ok){ meta.innerHTML = "未登录 · 点「检查 Cursor CLI」登录一次即可"; if(dot) dot.className="dot warn"; }
+    else { meta.textContent = "浏览器桥接不可用：" + (d.detail||""); if(dot) dot.className="dot err"; }
+  }catch(e){}
+}
+
+window.addEventListener("load", async ()=>{
+  connect();
+  setTimeout(refreshCursorStatus, 800);
+  setInterval(refreshCursorStatus, 30000);
+});
+</script>
+</body>
+</html>

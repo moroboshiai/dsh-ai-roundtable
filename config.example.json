@@ -1,0 +1,25 @@
+{
+  "order": ["kimi", "cursor"],
+  "rounds": 2,
+  "topic": "多 AI 圆桌：这个平台最适合用来做什么？最不该被用在什么场景？",
+  "roles": {
+    "kimi": "理性、结构化的分析者：先给判断，再给三条论据，最后给边界条件与风险。",
+    "cursor": "工程落地视角的审查者：从实现可行性、成本、可验证性出发，直接指出方案里的漏洞，并给出更省事的替代路径。"
+  },
+  "kimi": {
+    "baseUrl": "https://agent-gw.kimi.com/coding/v1",
+    "apiKey": "<your-kimi-api-key>",
+    "model": "k3d1-agent",
+    "modelLabel": "Kimi K3.1 Pro",
+    "maxTokens": 2500
+  },
+  "cursor": {
+    "enabled": true,
+    "cmd": "%LOCALAPPDATA%\\cursor-agent\\agent.cmd",
+    "workspace": "<absolute path to the folder Cursor should treat as workspace>",
+    "model": "grok-4.7",
+    "mode": "ask",
+    "timeoutMs": 420000,
+    "retries": 3
+  }
+}
