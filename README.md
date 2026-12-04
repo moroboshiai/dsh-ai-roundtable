@@ -15,11 +15,17 @@
 ## 安装
 
 ```powershell
-# 通过 DSH 的插件管理安装（绝对路径）
-plugin_manager { action: "install_bundle", target: "C:\\Users\\Administrator\\Documents\\deepseek-harness\\default-workspace\\ai-roundtable-plugin" }
+git clone https://github.com/moroboshiai/dsh-ai-roundtable.git
+# 然后在 DSH 里用插件管理器安装（绝对路径）
+plugin_manager { action: "install_bundle", target: "<仓库克隆后的绝对路径>" }
 ```
 
 安装后 entryId 为 `include:ai-roundtable`，界面出现在会话页左侧栏底部。
+
+前置条件：
+
+- **Kimi**：Coding API key（`https://agent-gw.kimi.com/coding/v1`），写进 `config.json` 或 `AI_ROUNDTABLE_KIMI_KEY`
+- **Cursor**：本机已安装并登录 Cursor CLI —— `irm 'https://cursor.com/install?win32=true' | iex`，然后 `agent login`，`agent status` 显示 `✓ Logged in` 即可
 
 ## 两个入口
 
@@ -35,3 +41,9 @@ plugin_manager { action: "install_bundle", target: "C:\\Users\\Administrator\\Do
 ## 注意
 
 Host 侧代码改动需要重启 DSH 才能完全生效（Cordis 只认 `ctx.effect` 释放资源；本插件已用单例 + `ctx.effect` 避免重复注册路由）。
+
+## 安全
+
+- `config.json` 含有 Kimi API Key，已被 `.gitignore` 排除，**不要提交**。首次使用请 `cp config.example.json config.json` 后填自己的值。
+- 也可以用环境变量覆盖，避免把密钥写进文件：`AI_ROUNDTABLE_KIMI_KEY`、`AI_ROUNDTABLE_KIMI_MODEL`、`AI_ROUNDTABLE_CURSOR_CMD`、`AI_ROUNDTABLE_CURSOR_WORKSPACE`、`AI_ROUNDTABLE_CURSOR_MODEL`。
+- Cursor CLI 使用你本机已登录的账号额度，`--mode ask` + `--trust` 只读运行，不会修改工作区文件。
