@@ -1,49 +1,99 @@
-# @local/dsh-ai-roundtable
+# AI 圆桌 · DSH 插件
 
-给 DSH 用的本地多智能体圆桌插件：**Kimi（官方 API）** 与 **Cursor（本机 Cursor CLI）** 在同一份上下文里轮流发言、互相反驳，人在旁边随时插话。
+把多个 AI 拉到**同一份上下文**里轮流发言：DSH 本机模型、Kimi、豆包、Cursor 都能上场，每轮都能看到并反驳别人。
+插件自带给 DSH 侧栏加一个「AI 圆桌」入口，也可以直接用页面或 agent 工具驱动。
 
-## 组成
+## 接入方式（三类）
 
-| 文件 | 作用 |
-| --- | --- |
-| `index.js` | Host 侧：圆桌引擎（Kimi SSE + Cursor CLI）、`/ai-roundtable` 路由、4 个 agent 工具 |
-| `client.js` | Client 侧：左侧栏底部「AI 圆桌」按钮 + `shell.overlay` 浮层面板（内嵌同源 `iframe`） |
-| `web/index.html` | 面板页面（同源、相对 API 路径），即原独立版 UI |
-| `config.json` | 默认话题/轮数/角色、Kimi 凭据、Cursor CLI 路径与参数 |
-| `cordis.patch.yml` | bundle 声明：`- insert: [{ id: ai-roundtable, name: '@local/dsh-ai-roundtable' }]` |
+| 类型 | 说明 | 需要的凭据 |
+| --- | --- | --- |
+| `dsh` | 用 **DSH 自己已配置的模型**（`ctx.llm`），模型列表从 DSH 读取 | 无，登录 DSH 即可 |
+| `openai` | 任意 OpenAI 兼容接口。预设 Kimi `https://agent-gw.kimi.com/coding/v1`（模型 `k3d1-agent`）、豆包 `https://ark.cn-beijing.volces.com/api/v3` | Base URL + API Key + 模型名 |
+| `cursor` | 本机 **Cursor CLI**（`agent -p --output-format stream-json`），消耗你的 Cursor 套餐 | 安装 CLI 并 `agent login` |
+
+同一个 provider 可以被多个角色复用：比如让「审查者」用 `deepseek-reasoner`、「发散者」用 `deepseek-chat`，各自填 `dshModel` 覆盖即可。
 
 ## 安装
 
 ```powershell
-git clone https://github.com/moroboshiai/dsh-ai-roundtable.git
-# 然后在 DSH 里用插件管理器安装（绝对路径）
-plugin_manager { action: "install_bundle", target: "<仓库克隆后的绝对路径>" }
+# 在 DSH 里执行（把路径换成本仓库克隆后的绝对路径）
+plugin_manager install_bundle  C:\path\to\dsh-ai-roundtable
 ```
 
-安装后 entryId 为 `include:ai-roundtable`，界面出现在会话页左侧栏底部。
+安装后在 DSH 侧栏底部出现「AI 圆桌」按钮，点开即面板；或直接访问 `http://127.0.0.1:50066/ai-roundtable/`。
 
-前置条件：
+## 使用
 
-- **Kimi**：Coding API key（`https://agent-gw.kimi.com/coding/v1`），写进 `config.json` 或 `AI_ROUNDTABLE_KIMI_KEY`
-- **Cursor**：本机已安装并登录 Cursor CLI —— `irm 'https://cursor.com/install?win32=true' | iex`，然后 `agent login`，`agent status` 显示 `✓ Logged in` 即可
+1. 打开面板 → **接入与角色** 选项卡，选提供商、填 Key、点「测试连通」。
+2. 回到 **研讨** 选项卡：写话题、轮数、单条上限 tokens，勾选本轮上场的参与者。
+3. 点「开始研讨」；运行中可用底部输入框以主持人身份插话，会进入共享上下文。
+4. 「导出」出 Markdown 纪要。
 
-## 两个入口
+也可以在对话里让 agent 调用工具：
 
-1. **面板**：左侧栏底部「AI 圆桌」按钮 / 直接访问 `http://127.0.0.1:50066/ai-roundtable/`
-2. **工具**：`roundtable_start` / `roundtable_status` / `roundtable_say` / `roundtable_stop`
+```text
+roundtable_start(topic="要不要引入向量库", rounds=2)
+roundtable_status()
+roundtable_say(text="请重点回答成本")
+roundtable_stop()
+```
 
-## 会话与状态
+容器启动前，可先让 DSH 自己在会话里调用 `roundtable_start`，不需要额外开浏览器。
 
-- 共享上下文：`~/.dsh/ai-roundtable/session.json`
-- 前两位参与者：`kimi`（`k3d1-agent`）、`cursor`（`--mode ask --trust --model grok-4.7`）
-- Cursor 偶发 `ECONNRESET`，按 `config.json` 的 `cursor.retries`（默认 3）自动重试
+## 配置
 
-## 注意
+运行时配置保存在 `%USERPROFILE%\.dsh\ai-roundtable\config.json`（首次安装会把旧版 `config.json` 自动迁移）。也可以在插件目录放一份 `config.json` 作为初始值。
 
-Host 侧代码改动需要重启 DSH 才能完全生效（Cordis 只认 `ctx.effect` 释放资源；本插件已用单例 + `ctx.effect` 避免重复注册路由）。
+```jsonc
+{
+  "topic": "要不要给这个圆桌加自动总结？",
+  "rounds": 1,
+  "maxTokens": 1200,
+  "providers": [
+    { "id": "dsh",    "kind": "dsh",    "label": "DSH 本机模型", "enabled": true, "provider": "deepseek", "model": "deepseek-chat" },
+    { "id": "kimi",   "kind": "openai", "label": "Kimi（月之暗面）", "enabled": true, "baseUrl": "https://agent-gw.kimi.com/coding/v1", "apiKey": "<your-kimi-api-key>", "model": "k3d1-agent" },
+    { "id": "doubao", "kind": "openai", "label": "豆包（火山方舟）", "enabled": false, "baseUrl": "https://ark.cn-beijing.volces.com/api/v3", "apiKey": "<your-ark-api-key>", "model": "doubao-seed-1-6-250615" },
+    { "id": "cursor", "kind": "cursor", "label": "Cursor CLI", "enabled": true, "cmd": "%LOCALAPPDATA%\\cursor-agent\\agent.cmd", "model": "grok-4.7", "workspace": "<your-workspace>" }
+  ],
+  "participants": [
+    { "id": "kimi",   "name": "Kimi",   "providerId": "kimi",   "role": "理性、结构化的分析者：先给判断，再给三条论据，最后给边界条件。", "color": "#7c8cff", "enabled": true },
+    { "id": "dsh",    "name": "DSH",    "providerId": "dsh",    "dshModel": "deepseek-chat", "role": "工程落地视角的审查者：指出漏洞与更省的做法。", "color": "#f0b45c", "enabled": true },
+    { "id": "cursor", "name": "Cursor", "providerId": "cursor", "role": "成本与可验证性审查者：直接给替代方案。", "color": "#39d3c3", "enabled": true }
+  ]
+}
+```
+
+环境变量（优先级高于文件）：
+
+- `AI_ROUNDTABLE_KIMI_KEY` / `AI_ROUNDTABLE_DOUBAO_KEY`
+- `AI_ROUNDTABLE_KIMI_MODEL` / `AI_ROUNDTABLE_DOUBAO_MODEL`
+- `AI_ROUNDTABLE_CURSOR_CMD` / `AI_ROUNDTABLE_CURSOR_WORKSPACE` / `AI_ROUNDTABLE_CURSOR_MODEL`
+- `AI_ROUNDTABLE_STATE`：状态目录（默认 `~/.dsh/ai-roundtable`）
+
+## 热重载
+
+`lib/*.js` 改动会在 **2 秒内**被自动重载（`index.js` 里的小外壳在轮询文件 mtime）。
+只有 `index.js`、`package.json`、`cordis.patch.yml` 的改动需要重启 DSH。
 
 ## 安全
 
-- `config.json` 含有 Kimi API Key，已被 `.gitignore` 排除，**不要提交**。首次使用请 `cp config.example.json config.json` 后填自己的值。
-- 也可以用环境变量覆盖，避免把密钥写进文件：`AI_ROUNDTABLE_KIMI_KEY`、`AI_ROUNDTABLE_KIMI_MODEL`、`AI_ROUNDTABLE_CURSOR_CMD`、`AI_ROUNDTABLE_CURSOR_WORKSPACE`、`AI_ROUNDTABLE_CURSOR_MODEL`。
-- Cursor CLI 使用你本机已登录的账号额度，`--mode ask` + `--trust` 只读运行，不会修改工作区文件。
+- API Key 只存在 `~/.dsh/ai-roundtable/config.json`，`/api/state` 返回的是打码值（`sk-k••••6ZHO`），前端不回传明文。
+- 插件仓库里不要提交 `config.json`（`.gitignore` 已排除），只提交 `config.example.json`。
+- Cursor 参与者默认 `--mode ask`，不会改你的文件。
+
+## 已知限制
+
+- Cursor CLI 冷启动 30–90 秒，`api2.cursor.sh` 偶发 `ECONNRESET`，插件会自动重试（默认 3 次）。
+- 每轮把累计记录发给所有参与者，轮次越多越慢、越贵；建议 1–3 轮。
+- DSH 参与者用 `ctx.llm.stream` 直接对话，**不带 DSH 的工具能力**（它是"路过的模型"，不是 agent）。
+
+## 开发
+
+```powershell
+# 离线跑一遍 host 逻辑（不需要 DSH）
+node test/smoke.mjs
+
+# 起一个本地预览（桩模型，自动跑一轮）
+node test/preview-server.mjs 18799
+# 然后打开 http://127.0.0.1:18799/ai-roundtable/
+```

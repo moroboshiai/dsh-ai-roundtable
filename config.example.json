@@ -1,25 +1,72 @@
 {
-  "order": ["kimi", "cursor"],
-  "rounds": 2,
-  "topic": "多 AI 圆桌：这个平台最适合用来做什么？最不该被用在什么场景？",
-  "roles": {
-    "kimi": "理性、结构化的分析者：先给判断，再给三条论据，最后给边界条件与风险。",
-    "cursor": "工程落地视角的审查者：从实现可行性、成本、可验证性出发，直接指出方案里的漏洞，并给出更省事的替代路径。"
-  },
-  "kimi": {
-    "baseUrl": "https://agent-gw.kimi.com/coding/v1",
-    "apiKey": "<your-kimi-api-key>",
-    "model": "k3d1-agent",
-    "modelLabel": "Kimi K3.1 Pro",
-    "maxTokens": 2500
-  },
-  "cursor": {
-    "enabled": true,
-    "cmd": "%LOCALAPPDATA%\\cursor-agent\\agent.cmd",
-    "workspace": "<absolute path to the folder Cursor should treat as workspace>",
-    "model": "grok-4.7",
-    "mode": "ask",
-    "timeoutMs": 420000,
-    "retries": 3
-  }
+  "topic": "要不要给这个多 AI 圆桌加「自动总结 + 决议」功能？",
+  "rounds": 1,
+  "maxTokens": 1200,
+  "providers": [
+    {
+      "id": "dsh",
+      "kind": "dsh",
+      "label": "DSH 本机模型",
+      "enabled": true,
+      "provider": "deepseek",
+      "model": "deepseek-chat"
+    },
+    {
+      "id": "kimi",
+      "kind": "openai",
+      "label": "Kimi（月之暗面）",
+      "enabled": true,
+      "baseUrl": "https://agent-gw.kimi.com/coding/v1",
+      "apiKey": "<your-kimi-api-key>",
+      "model": "k3d1-agent"
+    },
+    {
+      "id": "doubao",
+      "kind": "openai",
+      "label": "豆包（火山方舟）",
+      "enabled": false,
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+      "apiKey": "<your-ark-api-key>",
+      "model": "doubao-seed-1-6-250615"
+    },
+    {
+      "id": "cursor",
+      "kind": "cursor",
+      "label": "Cursor CLI",
+      "enabled": true,
+      "cmd": "%LOCALAPPDATA%\\cursor-agent\\agent.cmd",
+      "model": "grok-4.7",
+      "mode": "ask",
+      "timeoutMs": 420000,
+      "retries": 3,
+      "workspace": "<your-workspace>"
+    }
+  ],
+  "participants": [
+    {
+      "id": "kimi",
+      "name": "Kimi",
+      "providerId": "kimi",
+      "role": "理性、结构化的分析者：先给判断，再给三条论据，最后给边界条件与风险。",
+      "color": "#7c8cff",
+      "enabled": true
+    },
+    {
+      "id": "dsh",
+      "name": "DSH",
+      "providerId": "dsh",
+      "dshModel": "deepseek-chat",
+      "role": "工程落地视角的审查者：指出方案里的漏洞，给出更省的做法。",
+      "color": "#f0b45c",
+      "enabled": true
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "providerId": "cursor",
+      "role": "成本与可验证性审查者：关心实现代价与验收标准，直接反驳。",
+      "color": "#39d3c3",
+      "enabled": true
+    }
+  ]
 }

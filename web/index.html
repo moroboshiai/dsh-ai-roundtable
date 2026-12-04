@@ -3,12 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 圆桌 · Kimi × Cursor</title>
+<title>AI 圆桌 · DSH 插件</title>
 <style>
   :root{
-    --bg:#0a0d14; --bg2:#0e131d; --card:#111827cc; --line:#1f2a3d;
+    --bg:#0a0d14; --card:#111827cc; --line:#1f2a3d;
     --txt:#e6edf7; --dim:#8b9bb4; --dim2:#5f6f88;
-    --kimi:#7c8cff; --kimi2:#3f5bd9; --cursor:#39d3c3; --cursor2:#138a83;
     --human:#f0b45c; --accent:#8b5cf6;
     --ok:#34d399; --warn:#fbbf24; --err:#f87171;
     --r:16px;
@@ -26,18 +25,16 @@
   }
   ::-webkit-scrollbar{width:10px;height:10px}
   ::-webkit-scrollbar-thumb{background:#243049;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
-  ::-webkit-scrollbar-thumb:hover{background:#31415f;background-clip:padding-box}
-  .app{max-width:1480px;margin:0 auto;padding:18px 22px 0;min-height:100vh;display:flex;flex-direction:column}
+  .app{max-width:1500px;margin:0 auto;padding:16px 20px 0;min-height:100vh;display:flex;flex-direction:column}
 
-  /* topbar */
-  .top{display:flex;align-items:center;gap:14px;padding:10px 4px 18px;flex-wrap:wrap}
+  .top{display:flex;align-items:center;gap:14px;padding:8px 4px 16px;flex-wrap:wrap}
   .brand{display:flex;align-items:center;gap:12px}
-  .logo{width:38px;height:38px;border-radius:12px;position:relative;
+  .logo{width:38px;height:38px;border-radius:12px;
     background:conic-gradient(from 210deg,#8b5cf6,#22d3ee,#f0b45c,#8b5cf6);
-    box-shadow:0 0 22px #8b5cf655; display:grid;place-items:center;color:#0b0e14;font-weight:800;font-size:15px}
-  .logo::after{content:"⌬";}
+    box-shadow:0 0 22px #8b5cf655;display:grid;place-items:center;color:#0b0e14;font-weight:800;font-size:15px}
+  .logo::after{content:"⌬"}
   .brand h1{font-size:19px;margin:0;letter-spacing:.5px;font-weight:700}
-  .brand p{margin:0;font-size:12px;color:var(--dim);letter-spacing:.3px}
+  .brand p{margin:0;font-size:12px;color:var(--dim)}
   .spacer{flex:1}
   .chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;
@@ -51,53 +48,42 @@
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
   .actions{display:flex;gap:8px;flex-wrap:wrap}
   button{font-family:inherit;font-size:13.5px;border-radius:11px;border:1px solid var(--line);
-    background:#141b2a;color:var(--txt);padding:9px 15px;cursor:pointer;transition:.18s;display:inline-flex;align-items:center;gap:7px}
-  button:hover:not(:disabled){border-color:#33415c;background:#18202f;transform:translateY(-1px)}
+    background:#141b2a;color:var(--txt);padding:8px 14px;cursor:pointer;transition:.18s;display:inline-flex;align-items:center;gap:7px}
+  button:hover:not(:disabled){border-color:#33415c;background:#18202f}
   button:disabled{opacity:.45;cursor:not-allowed}
-  button.primary{background:linear-gradient(135deg,#7c3aed,#4f46e5 55%,#0891b2);border-color:transparent;font-weight:600;
-    box-shadow:0 6px 24px #4f46e540}
-  button.primary:hover:not(:disabled){filter:brightness(1.1)}
+  button.primary{background:linear-gradient(135deg,#7c3aed,#4f46e5 55%,#0891b2);border-color:transparent;font-weight:600}
   button.danger{color:#ffb4b4;border-color:#5b2b2b;background:#2a1414}
   button.ghost{background:transparent}
-  .icon{font-size:14px;line-height:1}
+  button.mini{font-size:12px;padding:5px 10px;border-radius:9px}
+  .icon{font-size:13px;line-height:1}
 
-  /* layout */
-  .grid{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:18px;flex:1;min-height:0;padding-bottom:18px}
-  @media (max-width:1080px){.grid{grid-template-columns:1fr}}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:16px;flex:1;min-height:0;padding-bottom:16px}
+  @media (max-width:1120px){.grid{grid-template-columns:1fr}}
   .card{background:linear-gradient(180deg,#0f1522e6,#0b0f18e6);border:1px solid var(--line);
     border-radius:var(--r);backdrop-filter:blur(8px);box-shadow:0 12px 40px #0006}
-  .card-h{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #182132;font-weight:600;font-size:13.5px;color:#c7d2e6;letter-spacing:.4px}
-  .card-h .spacer{flex:1}
+  .card-h{display:flex;align-items:center;gap:10px;padding:13px 17px;border-bottom:1px solid #182132;font-weight:600;font-size:13.5px;color:#c7d2e6}
   .card-h small{font-weight:400;color:var(--dim2);font-size:12px}
 
-  /* transcript */
   .stage{display:flex;flex-direction:column;min-height:0}
-  .transcript{overflow:auto;padding:20px 22px 26px;flex:1;min-height:420px;max-height:calc(100vh - 250px)}
-  .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);text-align:center;padding:40px 20px}
-  .empty .big{font-size:44px;opacity:.5}
-  .empty p{margin:0;max-width:420px;font-size:13.5px;line-height:1.8}
+  .transcript{overflow:auto;padding:18px 20px 24px;flex:1;min-height:380px;max-height:calc(100vh - 230px)}
+  .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--dim);text-align:center;padding:36px 20px}
+  .empty .big{font-size:42px;opacity:.5}
+  .empty p{margin:0;max-width:440px;font-size:13.5px;line-height:1.8}
   .empty .hint{font-size:12px;color:var(--dim2)}
 
-  .round-sep{display:flex;align-items:center;gap:12px;margin:26px 0 18px;color:var(--dim2);font-size:12px;letter-spacing:2px}
+  .round-sep{display:flex;align-items:center;gap:12px;margin:22px 0 16px;color:var(--dim2);font-size:12px;letter-spacing:2px}
   .round-sep::before,.round-sep::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#1e293b,transparent)}
-  .round-sep:first-child{margin-top:0}
 
-  .msg{display:flex;gap:12px;margin:0 0 22px;animation:in .35s ease both}
+  .msg{display:flex;gap:12px;margin:0 0 20px;animation:in .35s ease both}
   @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   .avatar{width:34px;height:34px;border-radius:11px;flex:none;display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:2px;color:#0b0e14}
-  .av-kimi{background:linear-gradient(135deg,#a5b4fc,#6366f1);box-shadow:0 4px 16px #6366f155}
-  .av-cursor{background:linear-gradient(135deg,#5eead4,#14b8a6);box-shadow:0 4px 16px #14b8a655}
-  .av-human{background:linear-gradient(135deg,#fcd34d,#f59e0b);box-shadow:0 4px 16px #f59e0b55}
   .msg-body{flex:1;min-width:0}
   .msg-head{display:flex;align-items:center;gap:9px;margin-bottom:5px;flex-wrap:wrap}
   .who{font-weight:700;font-size:13.5px}
-  .who.kimi{color:#a5b4fc}.who.cursor{color:#5eead4}.who.human{color:#fcd34d}
   .model{font-size:11px;color:var(--dim2);padding:1px 7px;border:1px solid #1f2a3d;border-radius:999px}
-  .bubble{background:#0e1523;border:1px solid #1b2537;border-radius:4px 14px 14px 14px;padding:13px 16px;font-size:14.5px;color:#dbe5f3;
-    position:relative;overflow-wrap:break-word;word-break:break-word}
-  .bubble.kimi{border-left:2px solid #6366f1}
-  .bubble.cursor{border-left:2px solid #14b8a6}
-  .bubble.human{border-left:2px solid #f59e0b;background:#1a1509}
+  .bubble{background:#0e1523;border:1px solid #1b2537;border-radius:4px 14px 14px 14px;padding:12px 15px;font-size:14.5px;color:#dbe5f3;
+    overflow-wrap:break-word;word-break:break-word}
+  .bubble.human{background:#1a1509}
   .bubble .md p{margin:0 0 8px}.bubble .md p:last-child{margin:0}
   .bubble .md ul,.bubble .md ol{margin:6px 0 8px;padding-left:22px}
   .bubble .md li{margin:2px 0}
@@ -108,52 +94,53 @@
   .bubble .md h1,.bubble .md h2,.bubble .md h3{margin:10px 0 6px;font-size:15px}
   .streaming .bubble::after{content:"▍";display:inline-block;margin-left:2px;color:var(--accent);animation:blink 1s steps(1) infinite}
   @keyframes blink{50%{opacity:0}}
-  .cursor-note{font-size:12px;color:#5eead4cc;margin-bottom:6px;display:flex;align-items:center;gap:7px}
-  .cursor-note .spin{width:10px;height:10px;border:2px solid #14b8a644;border-top-color:#14b8a6;border-radius:50%;animation:rot 1s linear infinite}
+  .note{font-size:12px;color:#8b9bb4cc;margin-bottom:6px;display:flex;align-items:center;gap:7px}
+  .note .spin{width:10px;height:10px;border:2px solid #8b9bb444;border-top-color:#8b9bb4;border-radius:50%;animation:rot 1s linear infinite}
   @keyframes rot{to{transform:rotate(360deg)}}
   .thinking{margin-bottom:8px}
-  .thinking summary{cursor:pointer;font-size:12px;color:var(--dim2);user-select:none}
-  .thinking .t-body{font-size:12.5px;color:#7b8aa3;white-space:pre-wrap;margin-top:6px;border-left:2px solid #24304a;padding-left:10px}
+  .thinking summary{cursor:pointer;font-size:12px;color:var(--dim2)}
+  .thinking .t-body{font-size:12.5px;color:#7b8aa3;white-space:pre-wrap;margin-top:6px;border-left:2px solid #24304a;padding-left:10px;max-height:220px;overflow:auto}
   .errbox{border-left:2px solid var(--err);background:#2a1315;color:#ffb4b4;padding:10px 14px;border-radius:4px 12px 12px 12px;font-size:13px}
 
-  /* composer */
-  .composer{border-top:1px solid #182132;padding:14px 16px;display:flex;gap:10px;align-items:flex-end;background:#0b1019}
-  .composer textarea{flex:1;resize:none;min-height:44px;max-height:140px;background:#0e1523;border:1px solid #1f2a3d;color:var(--txt);
-    border-radius:12px;padding:11px 14px;font-family:inherit;font-size:14px;outline:none;transition:.2s}
-  .composer textarea:focus{border-color:#3b4a6b;box-shadow:0 0 0 3px #6366f114}
-  .composer .go{height:44px;padding:0 18px}
+  .composer{border-top:1px solid #182132;padding:12px 14px;display:flex;gap:10px;align-items:flex-end;background:#0b1019;border-radius:0 0 var(--r) var(--r)}
+  .composer textarea{flex:1;resize:none;min-height:42px;max-height:140px;background:#0e1523;border:1px solid #1f2a3d;color:var(--txt);
+    border-radius:12px;padding:10px 13px;font-family:inherit;font-size:14px;outline:none}
+  .composer textarea:focus{border-color:#3b4a6b}
+  .composer .go{height:42px;padding:0 16px}
 
-  /* sidebar */
-  .side{display:flex;flex-direction:column;gap:16px;min-height:0}
-  .side .card{padding:16px 16px 18px}
-  .side h3{margin:0 0 12px;font-size:13px;color:#c7d2e6;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
-  .side h3::before{content:"";width:3px;height:13px;border-radius:2px;background:linear-gradient(#8b5cf6,#22d3ee)}
-  label.f{display:block;font-size:12px;color:var(--dim);margin:10px 0 6px}
-  input[type=text],input[type=number],select,.ta{width:100%;background:#0e1523;border:1px solid #1f2a3d;color:var(--txt);border-radius:10px;
-    padding:9px 12px;font-family:inherit;font-size:13.5px;outline:none}
+  .side{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto;max-height:calc(100vh - 120px)}
+  .side .card{padding:14px 15px 16px}
+  .tabs{display:flex;gap:6px;padding:5px;background:#0d1320;border:1px solid #1b2537;border-radius:12px}
+  .tab{flex:1;text-align:center;padding:7px 10px;border-radius:9px;font-size:13px;color:var(--dim);cursor:pointer;user-select:none}
+  .tab.on{background:#1a2438;color:#e6edf7;font-weight:600}
+  label.f{display:block;font-size:12px;color:var(--dim);margin:10px 0 5px}
+  input[type=text],input[type=number],input[type=password],select,.ta{width:100%;background:#0e1523;border:1px solid #1f2a3d;color:var(--txt);border-radius:9px;
+    padding:8px 11px;font-family:inherit;font-size:13.5px;outline:none}
   input:focus,.ta:focus,select:focus{border-color:#3b4a6b}
-  .ta{resize:vertical;min-height:64px;line-height:1.6}
+  .ta{resize:vertical;min-height:58px;line-height:1.6}
   .row2{display:flex;gap:10px}
   .row2>div{flex:1}
-  .pcard{border:1px solid #1b2537;border-radius:13px;padding:12px 13px;margin-bottom:10px;background:#0d1320;transition:.2s}
+  .pcard{border:1px solid #1b2537;border-radius:12px;padding:11px 12px;margin-bottom:10px;background:#0d1320}
   .pcard.on{border-color:#2b3b5c;background:#0f1726}
-  .pcard-h{display:flex;align-items:center;gap:10px}
+  .pcard-h{display:flex;align-items:center;gap:9px}
   .pcard-h .nm{font-weight:600;font-size:13.5px}
   .pcard-h .sub{font-size:11.5px;color:var(--dim2)}
-  .pcard .st{margin-left:auto;font-size:11px;display:flex;align-items:center;gap:6px;color:var(--dim)}
-  .switch{position:relative;width:38px;height:21px;border-radius:999px;background:#263248;cursor:pointer;transition:.2s;flex:none}
-  .switch::after{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:#8b9bb4;top:3px;left:3px;transition:.2s}
+  .switch{position:relative;width:36px;height:20px;border-radius:999px;background:#263248;cursor:pointer;flex:none;margin-left:auto}
+  .switch::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#8b9bb4;top:3px;left:3px;transition:.2s}
   .switch.on{background:#3b4b8f}
-  .switch.on::after{left:20px;background:#c7d2ff}
-  .meta{font-size:12px;color:var(--dim2);line-height:1.8}
-  .meta b{color:#b9c6dc;font-weight:500}
-  .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--dim);padding:4px 0}
+  .switch.on::after{left:19px;background:#c7d2ff}
+  .minirows{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--dim);padding:3px 0}
   .kv b{color:var(--txt);font-weight:500;text-align:right}
   .tip{font-size:11.5px;color:var(--dim2);line-height:1.7;margin-top:8px}
+  .field{margin-top:8px}
+  .field .row2{margin-top:6px}
+  .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid #2b3b5c;color:#9fb0cd}
+  .badge.ok{color:#6ee7b7;border-color:#155e4b}
+  .badge.err{color:#fca5a5;border-color:#5b2b2b}
   .toast-wrap{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:99}
-  .toast{background:#1a1010;border:1px solid #5b2b2b;color:#ffc9c9;padding:11px 15px;border-radius:11px;font-size:13px;box-shadow:0 10px 30px #0008;animation:in .3s}
-  .foot{padding:0 4px 14px;font-size:11.5px;color:var(--dim2);display:flex;gap:16px;flex-wrap:wrap}
-  .foot span{display:inline-flex;align-items:center;gap:6px}
+  .toast{background:#1a1010;border:1px solid #5b2b2b;color:#ffc9c9;padding:10px 14px;border-radius:11px;font-size:13px;box-shadow:0 10px 30px #0008;animation:in .3s;max-width:380px}
+  .foot{padding:0 4px 12px;font-size:11.5px;color:var(--dim2);display:flex;gap:16px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -161,12 +148,12 @@
   <div class="top">
     <div class="brand">
       <div class="logo"></div>
-      <div><h1>AI 圆桌</h1><p>Kimi × Cursor · 同一份上下文里的研讨</p></div>
+      <div><h1>AI 圆桌</h1><p id="subTitle">同一份上下文里的多参与者研讨</p></div>
     </div>
     <div class="spacer"></div>
     <div class="chips">
       <span class="chip"><span class="dot" id="sseDot"></span><span id="sseTxt">连接中…</span></span>
-      <span class="chip" id="statusChip"><span class="dot" id="stDot"></span><b id="stTxt">空闲</b></span>
+      <span class="chip"><span class="dot" id="stDot"></span><b id="stTxt">空闲</b></span>
       <span class="chip" id="roundChip" style="display:none">第 <b id="roundNow">0</b>/<b id="roundTotal">0</b> 轮</span>
     </div>
     <div class="actions">
@@ -182,353 +169,542 @@
       <div class="card-h"><span>研讨记录</span><small id="topicLabel"></small><span class="spacer"></span><small id="msgCount"></small></div>
       <div id="transcript" class="transcript"></div>
       <div class="composer">
-        <textarea id="sayBox" placeholder="以主持人身份插话（会加入共享上下文，下一轮 AI 都能看到）… Ctrl+Enter 发送"></textarea>
+        <textarea id="sayBox" placeholder="以主持人身份插话（会加入共享上下文，下一轮所有参与者都能看到）… Ctrl+Enter 发送"></textarea>
         <button id="btnSay" class="go">插话</button>
       </div>
     </div>
 
     <div class="side">
-      <div class="card">
-        <h3>研讨设置</h3>
+      <div class="tabs">
+        <div class="tab on" data-tab="talk">研讨</div>
+        <div class="tab" data-tab="access">接入与角色</div>
+      </div>
+
+      <!-- 研讨 -->
+      <div class="card" id="tabTalk">
         <label class="f">话题</label>
-        <textarea id="topic" class="ta" placeholder="想让两个 AI 讨论什么？"></textarea>
+        <textarea id="topic" class="ta" placeholder="想让这几位 AI 讨论什么？"></textarea>
         <div class="row2">
-          <div><label class="f">轮数</label><input id="rounds" type="number" min="1" max="8" value="3"></div>
-          <div><label class="f">发言顺序</label>
-            <select id="orderSel">
-              <option value="kimi,cursor">Kimi → Cursor</option>
-              <option value="cursor,kimi">Cursor → Kimi</option>
-            </select>
-          </div>
+          <div><label class="f">轮数</label><input id="rounds" type="number" min="1" max="8" value="2"></div>
+          <div><label class="f">单条上限 tokens</label><input id="maxTokens" type="number" min="200" max="8000" step="100" value="1200"></div>
         </div>
-        <label class="f">角色设定</label>
-        <textarea id="roleKimi" class="ta" placeholder="Kimi 的角色"></textarea>
-        <textarea id="roleCursor" class="ta" style="margin-top:8px" placeholder="Cursor 的角色"></textarea>
+        <label class="f">参与者（按顺序轮流发言）</label>
+        <div id="participantList"></div>
+        <div class="tip">点「开始研讨」会清空旧记录重新开始；中途可用下方输入框插话。</div>
+      </div>
+
+      <!-- 接入与角色 -->
+      <div class="card" id="tabAccess" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px"><b style="font-size:13px">接入方式</b><span class="spacer"></span>
+          <button class="mini ghost" id="btnReload">重新读取</button>
+          <button class="mini primary" id="btnSave">保存</button>
+        </div>
+        <div id="providerList" style="margin-top:10px"></div>
+
+        <div style="display:flex;align-items:center;gap:8px;margin-top:16px"><b style="font-size:13px">角色</b><span class="spacer"></span>
+          <button class="mini ghost" id="btnAddRole">+ 新增角色</button>
+        </div>
+        <div id="roleList" style="margin-top:10px"></div>
+        <div class="tip">
+          「DSH 本机模型」直接用 DSH 里已配置的 provider / model；Kimi、豆包走 OpenAI 兼容接口；Cursor 调用本机
+          <code>cursor-agent</code> CLI。密钥只保存在 <code>~/.dsh/ai-roundtable/config.json</code>，不会写进插件包。
+        </div>
       </div>
 
       <div class="card">
-        <h3>参与者</h3>
-        <div class="pcard on" id="pkimi">
-          <div class="pcard-h">
-            <div class="av-kimi avatar" style="width:30px;height:30px;border-radius:9px;font-size:12px">K</div>
-            <div><div class="nm">Kimi</div><div class="sub">月之暗面 · K3.1 Pro</div></div>
-            <div class="st"><span class="dot ok"></span>官方 API</div>
-          </div>
-        </div>
-        <div class="pcard on" id="pcursor">
-          <div class="pcard-h">
-            <div class="av-cursor avatar" style="width:30px;height:30px;border-radius:9px;font-size:12px">C</div>
-            <div><div class="nm">Cursor</div><div class="sub">Cursor CLI · 本机 Cursor Build 内核</div></div>
-            <div class="switch on" id="cursorSwitch"></div>
-          </div>
-          <div class="meta" id="cursorMeta" style="margin-top:9px">检测登录状态…</div>
-          <div style="margin-top:9px"><button class="ghost" id="btnCheckCursor" style="font-size:12px;padding:6px 11px">检查 Cursor CLI</button></div>
-        </div>
-        <div class="tip" id="tipBox">Kimi 走官方接口直接对话；Cursor 通过本机安装的 Cursor CLI（Cursor Build 内核）发言，两者共享同一份对话记录。</div>
-      </div>
-
-      <div class="card">
-        <h3>运行状态</h3>
         <div class="kv"><span>状态</span><b id="kvStatus">空闲</b></div>
         <div class="kv"><span>轮次</span><b id="kvRound">—</b></div>
         <div class="kv"><span>消息数</span><b id="kvMsgs">0</b></div>
         <div class="kv"><span>最近活动</span><b id="kvLast">—</b></div>
+        <div class="kv"><span>DSH 模型服务</span><b id="kvLlm">—</b></div>
       </div>
     </div>
   </div>
   <div class="foot">
-    <span>⌬ Kimi K3.1 Pro · 官方 API 流式输出</span>
-    <span>⊕ Cursor · CLI 实时驱动</span>
-    <span id="footHint">随时可以暂停、重置或导出记录</span>
+    <span>⌬ 由 DSH 插件进程内驱动 · 同一份上下文</span>
+    <span id="footHint">支持 DSH 已配置模型 / Kimi / 豆包 / Cursor CLI</span>
   </div>
 </div>
 <div class="toast-wrap" id="toasts"></div>
 
 <script>
-const $ = s => document.querySelector(s);
-const state = { messages: [], status: "idle", round: 0, total_rounds: 3, topic: "", order: [],
-  cursor_enabled: true, live: {}, notes: {}, thinking: {}, open_bubbles: {} };
+const $ = (s, r = document) => r.querySelector(s);
+const api = p => p.replace(/^\//, '');
+const state = { messages: [], status: 'idle', round: 0, total_rounds: 2, topic: '', participants: [], providers: [], llmAvailable: false };
+let draft = { providers: [], participants: [] };
+let dshCatalog = { providers: [], models: {}, current: null };
 
-function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-function md(s){
-  let t = esc(s||"");
-  t = t.replace(/```([\s\S]*?)```/g, (m,c)=>`<pre><code>${c.replace(/^\n/,"")}</code></pre>`);
-  t = t.replace(/`([^`\n]+)`/g, (m,c)=>`<code>${c}</code>`);
-  t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  t = t.replace(/(^|\n)### (.+)/g, "$1<h3>$2</h3>");
-  t = t.replace(/(^|\n)## (.+)/g, "$1<h2>$2</h2>");
-  t = t.replace(/(^|\n)# (.+)/g, "$1<h1>$2</h1>");
-  // multi-line list handling
-  t = t.split("\n").map(line=>{
+const esc = s => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function md(s) {
+  let t = esc(s || '');
+  t = t.replace(/```([\s\S]*?)```/g, (m, c) => `<pre><code>${c.replace(/^\n/, '')}</code></pre>`);
+  t = t.replace(/`([^`\n]+)`/g, (m, c) => `<code>${c}</code>`);
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  t = t.replace(/(^|\n)### (.+)/g, '$1<h3>$2</h3>');
+  t = t.replace(/(^|\n)## (.+)/g, '$1<h2>$2</h2>');
+  t = t.split('\n').map(line => {
     const m = line.match(/^\s*([-*]|\d+\.)\s+(.*)$/);
-    if(!m) return line;
-    return `<li>${m[2]}</li>`;
-  }).join("\n");
-  t = t.replace(/(<li>[\s\S]*?<\/li>)(\n<li>[\s\S]*?<\/li>)*/g, m=>`<ul>${m.replace(/\n/g,"")}</ul>`);
-  t = t.split(/\n{2,}/).map(p=>p.startsWith("<")?p:`<p>${p.replace(/\n/g,"<br>")}</p>`).join("\n");
+    return m ? `<li>${m[2]}</li>` : line;
+  }).join('\n');
+  t = t.replace(/(<li>[\s\S]*?<\/li>)(\n<li>[\s\S]*?<\/li>)*/g, m => `<ul>${m.replace(/\n/g, '')}</ul>`);
+  t = t.split(/\n{2,}/).map(p => (p.startsWith('<') ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`)).join('\n');
   return t;
 }
 
-function labels(){ return {kimi:"Kimi", cursor:"Cursor", human:"主持人"}; }
+function who(m) {
+  const p = state.participants.find(x => x.id === m.speaker);
+  if (m.speaker === 'human') return { name: '主持人', color: '#fbbf24' };
+  return { name: m.name || (p && p.name) || m.speaker, color: m.color || (p && p.color) || '#7c8cff' };
+}
 
-/* ---------------- rendering ---------------- */
-function bubbleHTML(spk, model){
-  const av = spk==="kimi"?"av-kimi":spk==="cursor"?"av-cursor":"av-human";
-  const letter = spk==="kimi"?"K":spk==="cursor"?"C":"主";
-  const who = spk==="kimi"?"Kimi":spk==="cursor"?"Cursor":"主持人";
-  return `<div class="msg" data-spk="${spk}">
-    <div class="avatar ${av}">${letter}</div>
+function bubbleHTML(m) {
+  const w = who(m);
+  const initials = (w.name || '?').slice(0, 1).toUpperCase();
+  return `<div class="msg" data-spk="${m.speaker}">
+    <div class="avatar" style="background:${w.color};box-shadow:0 4px 16px ${w.color}55">${esc(initials)}</div>
     <div class="msg-body">
-      <div class="msg-head"><span class="who ${spk}">${who}</span>${model?`<span class="model">${esc(model)}</span>`:""}</div>
-      <div class="bubble ${spk}"><div class="md"></div></div>
+      <div class="msg-head"><span class="who" style="color:${w.color}">${esc(w.name)}</span>${m.model ? `<span class="model">${esc(m.model)}</span>` : ''}</div>
+      <div class="bubble ${m.speaker === 'human' ? 'human' : ''}" style="border-left:2px solid ${w.color}"><div class="md"></div></div>
       <div class="extras"></div>
     </div>
   </div>`;
 }
 
-function renderAll(){
-  const box = $("#transcript");
-  if(!state.messages.length){ box.innerHTML = emptyHTML(); return; }
-  let html = "", cur = null;
-  for(const m of state.messages){
-    if(m.round !== cur){ cur = m.round; html += `<div class="round-sep">第 ${m.round} 轮</div>`; }
-    html += bubbleHTML(m.speaker, m.model);
-    const wrap = document.createElement("div"); // temp to fill content
-    wrap.innerHTML = md(m.content);
-    html = html.replace(/<div class="md"><\/div>(?![\s\S]*<div class="md"><\/div>)/, `<div class="md">${wrap.innerHTML}</div>`);
+function renderAll() {
+  const box = $('#transcript');
+  if (!state.messages.length) { box.innerHTML = emptyHTML(); return; }
+  let html = '', round = null;
+  for (const m of state.messages) {
+    if (m.round !== round) { round = m.round; html += `<div class="round-sep">第 ${round} 轮</div>`; }
+    html += bubbleHTML(m);
   }
   box.innerHTML = html;
+  const nodes = [...box.querySelectorAll('.msg')];
+  state.messages.forEach((m, i) => {
+    if (!nodes[i]) return;
+    if (m.error) nodes[i].querySelector('.bubble').outerHTML = `<div class="errbox">${esc(m.error)}</div>`;
+    else nodes[i].querySelector('.md').innerHTML = md(m.content);
+  });
   box.scrollTop = box.scrollHeight;
 }
 
-function emptyHTML(){
+function emptyHTML() {
   return `<div class="empty"><div class="big">⌬</div>
-    <p>填好右侧话题，点「开始研讨」。Kimi 与 Cursor 会轮流发言，彼此能看到对方说过的话，形成一场有来有回的圆桌讨论。</p>
-    <p class="hint">默认 3 轮 · 你也可以在讨论中途以「主持人」身份插话</p></div>`;
+    <p>填好右侧话题，点「开始研讨」。所有启用的参与者会按顺序轮流发言，彼此都能看到对方说过的话。</p>
+    <p class="hint">第一次用？先去「接入与角色」把 DSH 模型 / Kimi / 豆包 / Cursor 配好</p></div>`;
 }
 
-function appendMsgEl(m){
-  const box = $("#transcript");
-  if(state.messages.length <= 1 && box.querySelector(".empty")) box.innerHTML = "";
-  const last = state.messages.length > 0 ? state.messages[state.messages.length-1] : null;
-  const wrap = document.createElement("div");
-  wrap.innerHTML = bubbleHTML(m.speaker, m.model);
-  const el = wrap.firstElementChild;
-  el.querySelector(".md").innerHTML = md(m.content);
-  const prev = [...box.querySelectorAll(".round-sep")].pop();
-  const lastRound = prev ? parseInt(prev.textContent.replace(/\D/g,"")) : null;
-  if(m.round !== lastRound){
-    const sep = document.createElement("div");
-    sep.className = "round-sep"; sep.textContent = `第 ${m.round} 轮`;
-    box.appendChild(sep);
-  }
-  box.appendChild(el);
-  el.scrollIntoView({block:"end", behavior:"smooth"});
-  return el;
-}
-
-function ensureStreaming(id, spk, model){
+function ensureStreaming(id, speaker, model) {
   let el = document.querySelector(`[data-live="${id}"]`);
-  if(el) return el;
-  const box = $("#transcript");
-  if(box.querySelector(".empty")) box.innerHTML = "";
-  const wrap = document.createElement("div");
-  wrap.innerHTML = bubbleHTML(spk, model);
+  if (el) return el;
+  const box = $('#transcript');
+  if (box.querySelector('.empty')) box.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.innerHTML = bubbleHTML({ speaker, model });
   el = wrap.firstElementChild;
   el.dataset.live = id;
-  el.classList.add("streaming");
-  const note = document.createElement("div");
-  note.className = "cursor-note"; note.style.display = "none";
+  el.classList.add('streaming');
+  const note = document.createElement('div');
+  note.className = 'note'; note.style.display = 'none';
   note.innerHTML = `<span class="spin"></span><span class="ntext"></span>`;
-  el.querySelector(".extras").appendChild(note);
-  const th = document.createElement("details");
-  th.className = "thinking"; th.style.display = "none";
+  el.querySelector('.extras').appendChild(note);
+  const th = document.createElement('details');
+  th.className = 'thinking'; th.style.display = 'none';
   th.innerHTML = `<summary>思考过程</summary><div class="t-body"></div>`;
-  el.querySelector(".msg-body").insertBefore(th, el.querySelector(".bubble"));
+  el.querySelector('.msg-body').insertBefore(th, el.querySelector('.bubble'));
   box.appendChild(el);
-  el.scrollIntoView({block:"end", behavior:"smooth"});
+  el.scrollIntoView({ block: 'end', behavior: 'smooth' });
   return el;
 }
 
-/* ---------------- events ---------------- */
-function setStatus(st, round){
-  state.status = st; state.round = round ?? state.round;
-  const map = {idle:"空闲", running:"研讨中", done:"已完成", stopped:"已停止", error:"出错"};
-  $("#stTxt").textContent = map[st] || st;
-  const d = $("#stDot");
-  d.className = "dot " + (st==="running"?"warn live":st==="done"?"ok":st==="error"?"err":"");
-  $("#kvStatus").textContent = map[st] || st;
-  $("#kvRound").textContent = st==="idle" ? "—" : `第 ${state.round} / ${state.total_rounds} 轮`;
-  $("#roundChip").style.display = (st==="running"||st==="done"||st==="stopped") ? "" : "none";
-  $("#roundNow").textContent = state.round; $("#roundTotal").textContent = state.total_rounds;
-  $("#btnStart").style.display = st==="running" ? "none" : "";
-  $("#btnStop").style.display = st==="running" ? "" : "none";
-  $("#btnStart").textContent = (st==="stopped"||st==="done") ? "重新开始" : "开始研讨";
-  $("#btnStart").innerHTML = `<span class="icon">▶</span>` + ((st==="stopped"||st==="done") ? "重新开始" : "开始研讨");
-  document.querySelectorAll(".setup input, .setup textarea, #topic, #rounds, #orderSel, #roleKimi, #roleCursor").forEach(e=>{});
-  $("#topic").disabled = st==="running"; $("#rounds").disabled = st==="running";
-  $("#orderSel").disabled = st==="running"; $("#roleKimi").disabled = st==="running"; $("#roleCursor").disabled = st==="running";
+function setStatus(st, round) {
+  state.status = st;
+  if (round !== undefined) state.round = round;
+  const map = { idle: '空闲', running: '研讨中', done: '已完成', stopped: '已停止', error: '出错' };
+  $('#stTxt').textContent = map[st] || st;
+  $('#stDot').className = 'dot ' + (st === 'running' ? 'warn live' : st === 'done' ? 'ok' : st === 'error' ? 'err' : '');
+  $('#kvStatus').textContent = map[st] || st;
+  $('#kvRound').textContent = st === 'idle' ? '—' : `第 ${state.round} / ${state.total_rounds} 轮`;
+  $('#roundChip').style.display = ['running', 'done', 'stopped'].includes(st) ? '' : 'none';
+  $('#roundNow').textContent = state.round;
+  $('#roundTotal').textContent = state.total_rounds;
+  $('#btnStart').style.display = st === 'running' ? 'none' : '';
+  $('#btnStop').style.display = st === 'running' ? '' : 'none';
+  $('#btnStart').innerHTML = `<span class="icon">▶</span>` + (['stopped', 'done'].includes(st) ? '重新开始' : '开始研讨');
+  document.querySelectorAll('#topic,#rounds,#maxTokens').forEach(e => { e.disabled = st === 'running'; });
 }
 
-function refreshCounts(){
+function refreshCounts() {
   const n = state.messages.length;
-  $("#kvMsgs").textContent = n;
-  $("#msgCount").textContent = n ? n + " 条发言" : "";
-  if(n){ const last = state.messages[n-1]; $("#kvLast").textContent = labels()[last.speaker] + " · " + new Date((last.ts||Date.now()/1000)*1000).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}); }
+  $('#kvMsgs').textContent = n;
+  $('#msgCount').textContent = n ? n + ' 条发言' : '';
+  const last = state.messages[n - 1];
+  if (last) $('#kvLast').textContent = who(last).name + ' · ' + new Date((last.ts || Date.now() / 1000) * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
 
-function toast(msg){
-  const w = $("#toasts"); const t = document.createElement("div");
-  t.className = "toast"; t.textContent = msg; w.appendChild(t);
-  setTimeout(()=>{t.style.opacity="0"; t.style.transition="opacity .4s"; setTimeout(()=>t.remove(),420);}, 5200);
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  $('#toasts').appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .4s'; setTimeout(() => t.remove(), 420); }, 5200);
 }
 
-function fillSetup(){
-  $("#topic").value = state.topic || "";
-  $("#rounds").value = state.total_rounds || 3;
-  if(state.roles){ $("#roleKimi").value = state.roles.kimi || ""; $("#roleCursor").value = state.roles.cursor || ""; }
-  const ord = (state.order||[]).join(",");
-  $("#orderSel").value = ord.includes("cursor,kimi") ? "cursor,kimi" : "kimi,cursor";
-  $("#topicLabel").textContent = state.topic || "";
+/* ---------------- 侧栏渲染 ---------------- */
+function renderParticipantsSide() {
+  const box = $('#participantList');
+  box.innerHTML = state.participants.map((p, i) => `
+    <div class="pcard ${p.enabled ? 'on' : ''}">
+      <div class="pcard-h">
+        <div class="avatar" style="width:28px;height:28px;border-radius:9px;font-size:12px;background:${p.color}">${esc((p.name || '?')[0])}</div>
+        <div style="min-width:0">
+          <div class="nm">${esc(p.name)}</div>
+          <div class="sub">${esc(p.providerLabel)} · ${esc(p.modelLabel)}</div>
+        </div>
+        <div class="switch ${p.enabled ? 'on' : ''}" data-toggle="${p.id}"></div>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('[data-toggle]').forEach(el => {
+    el.onclick = async () => {
+      const p = draft.participants.find(x => x.id === el.dataset.toggle);
+      if (!p) return;
+      p.enabled = p.enabled === false;
+      await saveConfig(true);
+    };
+  });
 }
 
-function onState(s){
-  Object.assign(state, s);
-  fillSetup(); refreshCounts(); setStatus(s.status, s.round);
-  // full re-render only when no live bubbles
-  renderAll(); refreshCounts();
+function modelOptions(prov, current) {
+  if (prov.kind === 'dsh') {
+    const list = (dshCatalog.models[prov.provider] || []);
+    const opts = [`<option value="">（默认）</option>`].concat(list.map(m => `<option value="${esc(m.id)}" ${m.id === current ? 'selected' : ''}>${esc(m.name)}</option>`));
+    return opts.join('');
+  }
+  return '';
 }
 
-function connect(){
-  const es = new EventSource("api/events");
-  es.addEventListener("state", e=>{ onState(JSON.parse(e.data)); });
-  es.addEventListener("status", e=>{ const d=JSON.parse(e.data); setStatus(d.status, d.round); });
-  es.addEventListener("msg_start", e=>{
-    const d = JSON.parse(e.data);
-    const el = ensureStreaming(d.id, d.speaker, d.model);
-    el.querySelector(".md").innerHTML = "";
-    el.querySelector(".cursor-note").style.display = d.speaker==="cursor" ? "flex" : "none";
-  });
-  es.addEventListener("delta", e=>{
-    const d = JSON.parse(e.data);
-    const el = document.querySelector(`[data-live="${d.id}"]`);
-    if(!el) return;
-    const mdEl = el.querySelector(".md");
-    mdEl.dataset.raw = (mdEl.dataset.raw||"") + (d.text||"");
-    mdEl.innerHTML = md(mdEl.dataset.raw);
-    el.scrollIntoView({block:"end", behavior:"smooth"});
-  });
-  es.addEventListener("thinking", e=>{
-    const d = JSON.parse(e.data);
-    const el = document.querySelector(`[data-live="${d.id}"]`);
-    if(!el) return;
-    const th = el.querySelector(".thinking");
-    th.style.display = "block";
-    th.querySelector(".t-body").textContent = d.text || "";
-  });
-  es.addEventListener("cursor_progress", e=>{
-    const d = JSON.parse(e.data);
-    const el = document.querySelector(`[data-live="${d.id}"]`);
-    if(!el) return;
-    const n = el.querySelector(".cursor-note");
-    n.style.display = d.text ? "flex" : "none";
-    n.querySelector(".ntext").textContent = d.text || "";
-  });
-  es.addEventListener("msg_end", e=>{
-    const m = JSON.parse(e.data);
-    const el = document.querySelector(`[data-live="${m.id}"]`) || ensureStreaming(m.id, m.speaker, m.model);
-    el.classList.remove("streaming");
-    el.querySelector(".cursor-note").style.display = "none";
-    if(m.error){
-      el.querySelector(".bubble").outerHTML = `<div class="errbox">${esc(m.error)}</div>`;
+function renderProviders() {
+  const box = $('#providerList');
+  box.innerHTML = draft.providers.map(p => {
+    const rows = [];
+    if (p.kind === 'dsh') {
+      rows.push(`<div class="row2">
+        <div><label class="f">DSH provider</label><select data-p="${p.id}" data-k="provider">
+          <option value="">（未选择）</option>
+          ${dshCatalog.providers.map(x => `<option value="${esc(x.id)}" ${x.id === p.provider ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
+        </select></div>
+        <div><label class="f">model</label><select data-p="${p.id}" data-k="model">
+          <option value="">（默认）</option>
+          ${(dshCatalog.models[p.provider] || []).map(m => `<option value="${esc(m.id)}" ${m.id === p.model ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
+        </select></div></div>`);
+      if (!dshCatalog.providers.length) rows.push(`<div class="tip">没读到 DSH 模型清单：确认 DSH 里至少配置了一个模型提供方。</div>`);
+    } else if (p.kind === 'cursor') {
+      rows.push(`<div class="field"><label class="f">CLI 命令</label><input type="text" data-p="${p.id}" data-k="cmd" value="${esc(p.cmd || '')}" placeholder="%LOCALAPPDATA%\\cursor-agent\\agent.cmd"></div>
+        <div class="row2"><div><label class="f">模型</label><input type="text" data-p="${p.id}" data-k="model" value="${esc(p.model || '')}" placeholder="grok-4.7"></div>
+        <div><label class="f">工作目录</label><input type="text" data-p="${p.id}" data-k="workspace" value="${esc(p.workspace || '')}" placeholder="留空则用插件进程 cwd"></div></div>`);
     } else {
-      el.querySelector(".md").innerHTML = md(m.content);
+      rows.push(`<div class="field"><label class="f">Base URL</label><input type="text" data-p="${p.id}" data-k="baseUrl" value="${esc(p.baseUrl || '')}" placeholder="https://.../v1"></div>
+        <div class="field"><label class="f">API Key ${p.apiKeyMask ? `<span class="badge ok">已保存 ${esc(p.apiKeyMask)}</span>` : '<span class="badge">未配置</span>'}</label>
+        <input type="password" data-p="${p.id}" data-k="apiKey" value="" placeholder="${p.apiKeyMask ? '留空表示不修改' : '粘贴 API Key'}"></div>
+        <div class="field"><label class="f">模型</label><input type="text" data-p="${p.id}" data-k="model" value="${esc(p.model || '')}"></div>`);
     }
-    delete el.dataset.live;
-    if(!m.error && m.speaker !== "human"){ state.messages.push(m); }
-    if(m.speaker === "human"){
-      const exists = state.messages.some(x => x.id === m.id);
-      if(!exists) state.messages.push(m);
-    }
-    if(m.error) state.messages.push({speaker:m.speaker, round:m.round, content:m.content||"", error:true, ts:Date.now()/1000});
-    refreshCounts();
+    return `<div class="pcard ${p.enabled ? 'on' : ''}">
+      <div class="pcard-h">
+        <div class="nm">${esc(p.label)}</div>
+        <span class="badge">${p.kind}</span>
+        <div class="switch ${p.enabled ? 'on' : ''}" data-ptoggle="${p.id}"></div>
+      </div>
+      ${rows.join('')}
+      <div class="minirows">
+        <button class="mini ghost" data-ptest="${p.id}">测试连通</button>
+        ${p.kind === 'openai' && p.apiKeyMask ? `<button class="mini ghost" data-pclear="${p.id}">清除 Key</button>` : ''}
+      </div>
+      <div class="tip" data-presult="${p.id}"></div>
+    </div>`;
+  }).join('');
+
+  box.querySelectorAll('[data-ptoggle]').forEach(el => {
+    el.onclick = () => {
+      const p = draft.providers.find(x => x.id === el.dataset.ptoggle);
+      p.enabled = !p.enabled;
+      el.classList.toggle('on', p.enabled);
+    };
   });
-  es.addEventListener("error", e=>{
-    try{ const d = JSON.parse(e.data); toast((d.speaker?labels()[d.speaker]+"：" : "") + d.message); }catch(_){ }
+  box.querySelectorAll('[data-p]').forEach(el => {
+    el.onchange = el.oninput = () => {
+      const p = draft.providers.find(x => x.id === el.dataset.p);
+      if (!p) return;
+      p[el.dataset.k] = el.value;
+      if (el.dataset.k === 'provider') renderProviders();
+    };
   });
-  es.addEventListener("info", e=>{ try{ toast(JSON.parse(e.data).text); }catch(_){} });
-  es.onerror = ()=>{ $("#sseDot").className="dot err"; $("#sseTxt").textContent="连接断开，重连中"; };
-  es.onopen = ()=>{ $("#sseDot").className="dot ok"; $("#sseTxt").textContent="已连接"; };
+  box.querySelectorAll('[data-pclear]').forEach(el => {
+    el.onclick = () => {
+      const p = draft.providers.find(x => x.id === el.dataset.pclear);
+      p.apiKey = ''; p.clearApiKey = true;
+      renderProviders();
+    };
+  });
+  box.querySelectorAll('[data-ptest]').forEach(el => {
+    el.onclick = async () => {
+      const id = el.dataset.ptest;
+      const out = $(`[data-presult="${id}"]`);
+      out.textContent = '测试中…';
+      await saveConfig(false);
+      const r = await post('api/provider/test', { providerId: id });
+      out.innerHTML = r.ok ? `<span class="badge ok">可用 ${r.ms}ms</span> ${esc(r.sample || '')}` : `<span class="badge err">失败</span> ${esc(r.error || '')}`;
+    };
+  });
 }
 
-/* ---------------- actions ---------------- */
-async function post(url, body){
-  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})});
+function renderRoles() {
+  const box = $('#roleList');
+  box.innerHTML = draft.participants.map((p, i) => `
+    <div class="pcard ${p.enabled ? 'on' : ''}">
+      <div class="pcard-h">
+        <span class="badge">#${i + 1}</span>
+        <input type="text" data-r="${p.id}" data-k="name" value="${esc(p.name)}" style="width:120px">
+        <div class="switch ${p.enabled ? 'on' : ''}" data-rtoggle="${p.id}"></div>
+      </div>
+      <div class="row2" style="margin-top:8px">
+        <div><label class="f">接入方式</label><select data-r="${p.id}" data-k="providerId">
+          ${draft.providers.map(x => `<option value="${esc(x.id)}" ${x.id === p.providerId ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}
+        </select></div>
+        <div><label class="f">模型覆盖</label><input type="text" data-r="${p.id}" data-k="model" value="${esc(p.model || '')}" placeholder="留空用接入默认"></div>
+      </div>
+      <label class="f">角色设定</label>
+      <textarea class="ta" data-r="${p.id}" data-k="role" placeholder="这个角色要怎么说话、注意什么">${esc(p.role || '')}</textarea>
+      <div class="minirows">
+        <button class="mini ghost" data-rmove="${p.id}">删除</button>
+        <button class="mini ghost" data-rup="${p.id}" ${i === 0 ? 'disabled' : ''}>上移</button>
+        <button class="mini ghost" data-rdown="${p.id}" ${i === draft.participants.length - 1 ? 'disabled' : ''}>下移</button>
+      </div>
+    </div>`).join('');
+
+  box.querySelectorAll('[data-r]').forEach(el => {
+    el.onchange = el.oninput = () => {
+      const p = draft.participants.find(x => x.id === el.dataset.r);
+      if (!p) return;
+      p[el.dataset.k] = el.value;
+      if (el.dataset.k === 'providerId') { renderRoles(); renderProviders(); }
+    };
+  });
+  box.querySelectorAll('[data-rtoggle]').forEach(el => {
+    el.onclick = () => {
+      const p = draft.participants.find(x => x.id === el.dataset.rtoggle);
+      p.enabled = p.enabled === false;
+      el.classList.toggle('on', p.enabled);
+    };
+  });
+  box.querySelectorAll('[data-rmove]').forEach(el => {
+    el.onclick = () => {
+      draft.participants = draft.participants.filter(x => x.id !== el.dataset.rmove);
+      renderRoles(); renderParticipantsSide();
+    };
+  });
+  const move = (id, dir) => {
+    const i = draft.participants.findIndex(x => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= draft.participants.length) return;
+    const [x] = draft.participants.splice(i, 1);
+    draft.participants.splice(j, 0, x);
+    renderRoles();
+  };
+  box.querySelectorAll('[data-rup]').forEach(el => { el.onclick = () => move(el.dataset.rup, -1); });
+  box.querySelectorAll('[data-rdown]').forEach(el => { el.onclick = () => move(el.dataset.rdown, 1); });
+}
+
+/* ---------------- 数据 ---------------- */
+async function post(path, body) {
+  const r = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
   return r.json();
 }
 
-$("#btnStart").onclick = async ()=>{
-  const topic = $("#topic").value.trim();
-  if(!topic){ toast("请先填写话题"); $("#topic").focus(); return; }
-  const order = $("#orderSel").value.split(",");
-  const res = await post("api/start", {
-    topic, rounds: parseInt($("#rounds").value)||3, order,
-    roles: {kimi: $("#roleKimi").value, cursor: $("#roleCursor").value},
-    cursor_enabled: state.cursor_enabled !== false
+function cloneDraft() {
+  draft = {
+    providers: JSON.parse(JSON.stringify(state.providers)),
+    participants: JSON.parse(JSON.stringify(state.participants.map(p => ({
+      id: p.id, name: p.name, providerId: p.providerId, model: p.model || '', color: p.color,
+      enabled: p.enabled !== false, role: p.role || '',
+    })))),
+  };
+}
+
+async function saveConfig(silent = false) {
+  const body = {
+    topic: $('#topic').value,
+    rounds: parseInt($('#rounds').value) || state.total_rounds,
+    maxTokens: parseInt($('#maxTokens').value) || 1200,
+    providers: draft.providers.map(p => ({
+      id: p.id, label: p.label, enabled: p.enabled, baseUrl: p.baseUrl, model: p.model,
+      provider: p.provider, cmd: p.cmd, workspace: p.workspace, mode: p.mode,
+      apiKey: p.apiKey || undefined, clearApiKey: p.clearApiKey || undefined,
+    })),
+    participants: draft.participants,
+  };
+  draft.providers.forEach(p => { p.apiKey = ''; p.clearApiKey = false; });
+  const r = await post('api/config', body);
+  if (!silent) toast(r.ok ? '已保存' : '保存失败：' + (r.message || ''));
+  if (r.ok) {
+    const s = await (await fetch(api('api/state'))).json();
+    onState(s);
+  }
+  return r;
+}
+
+function onState(s) {
+  Object.assign(state, s);
+  $('#topic').value = s.topic || '';
+  $('#rounds').value = s.total_rounds || 2;
+  $('#maxTokens').value = s.maxTokens || 1200;
+  $('#topicLabel').textContent = s.topic || '';
+  $('#kvLlm').innerHTML = s.llmAvailable ? '<span class="badge ok">可用</span>' : '<span class="badge err">不可用</span>';
+  $('#subTitle').textContent = '同一份上下文里的多参与者研讨 · ' + (s.participants || []).filter(p => p.enabled).length + ' 位参与者';
+  if (!draft.providers.length) cloneDraft();
+  renderParticipantsSide();
+  renderProviders();
+  renderRoles();
+  setStatus(s.status, s.round);
+  renderAll();
+  refreshCounts();
+}
+
+function connect() {
+  const es = new EventSource(api('api/events'));
+  es.addEventListener('state', e => onState(JSON.parse(e.data)));
+  es.addEventListener('status', e => { const d = JSON.parse(e.data); setStatus(d.status, d.round); });
+  es.addEventListener('msg_start', e => {
+    const d = JSON.parse(e.data);
+    const p = state.participants.find(x => x.id === d.speaker);
+    const el = ensureStreaming(d.id, d.speaker, d.model);
+    el.querySelector('.avatar').style.background = (p && p.color) || d.color || '#7c8cff';
+    el.querySelector('.md').innerHTML = '';
   });
-  if(!res.ok){ toast(res.message || "启动失败"); return; }
-  $("#transcript").innerHTML = emptyHTML();
-  state.messages = []; refreshCounts();
-  setStatus("running", 1);
-  refreshCursorStatus();
-};
-$("#btnStop").onclick = ()=>{ post("api/stop"); };
-$("#btnReset").onclick = async ()=>{
-  if(!confirm("清空当前研讨记录？")) return;
-  await post("api/reset");
-  state.messages=[]; renderAll(); refreshCounts(); setStatus("idle",0);
-};
-$("#btnExport").onclick = async ()=>{
-  const r = await fetch("api/export"); const d = await r.json();
-  const blob = new Blob([d.markdown||""], {type:"text/markdown;charset=utf-8"});
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "AI圆桌-" + (state.topic||"研讨").slice(0,20).replace(/[\\/:*?"<>|]/g,"") + ".md";
-  a.click(); URL.revokeObjectURL(a.href);
-  toast("已导出 Markdown");
-};
-async function sayNow(){
-  const box = $("#sayBox"); const text = box.value.trim();
-  if(!text) return;
-  const r = await post("api/say", {text});
-  if(r.ok){ box.value=""; }
-}
-$("#btnSay").onclick = sayNow;
-$("#sayBox").addEventListener("keydown", e=>{ if(e.key==="Enter" && (e.ctrlKey||e.metaKey)){ e.preventDefault(); sayNow(); }});
-$("#sayBox").addEventListener("input", ()=>{ const b=$("#sayBox"); b.style.height="auto"; b.style.height=Math.min(140,b.scrollHeight)+"px"; });
-
-$("#cursorSwitch").onclick = ()=>{
-  state.cursor_enabled = !state.cursor_enabled;
-  $("#cursorSwitch").classList.toggle("on", state.cursor_enabled);
-  $("#pcursor").classList.toggle("on", state.cursor_enabled);
-};
-$("#btnCheckCursor").onclick = async ()=>{ toast("正在检查 Cursor CLI…"); await post("api/cursor/check"); };
-
-async function refreshCursorStatus(){
-  try{
-    const r = await fetch("api/cursor/status"); const d = await r.json();
-    const meta = $("#cursorMeta"), dot = $("#pcursor .dot");
-    if(d.logged_in){ meta.innerHTML = "已登录 · 可自动发言"; if(dot) dot.className="dot ok"; }
-    else if(d.ok){ meta.innerHTML = "未登录 · 点「检查 Cursor CLI」登录一次即可"; if(dot) dot.className="dot warn"; }
-    else { meta.textContent = "浏览器桥接不可用：" + (d.detail||""); if(dot) dot.className="dot err"; }
-  }catch(e){}
+  es.addEventListener('delta', e => {
+    const d = JSON.parse(e.data);
+    const el = document.querySelector(`[data-live="${d.id}"]`);
+    if (!el) return;
+    const mdEl = el.querySelector('.md');
+    mdEl.dataset.raw = (mdEl.dataset.raw || '') + (d.text || '');
+    mdEl.innerHTML = md(mdEl.dataset.raw);
+    el.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  });
+  es.addEventListener('thinking', e => {
+    const d = JSON.parse(e.data);
+    const el = document.querySelector(`[data-live="${d.id}"]`);
+    if (!el) return;
+    const th = el.querySelector('.thinking');
+    th.style.display = 'block';
+    th.querySelector('.t-body').textContent = d.text || '';
+  });
+  es.addEventListener('note', e => {
+    const d = JSON.parse(e.data);
+    const el = document.querySelector(`[data-live="${d.id}"]`);
+    if (!el) return;
+    const n = el.querySelector('.note');
+    n.style.display = d.text ? 'flex' : 'none';
+    n.querySelector('.ntext').textContent = d.text || '';
+  });
+  es.addEventListener('msg_end', e => {
+    const m = JSON.parse(e.data);
+    const el = document.querySelector(`[data-live="${m.id}"]`);
+    if (el) {
+      el.classList.remove('streaming');
+      const note = el.querySelector('.note'); if (note) note.style.display = 'none';
+      if (m.error) el.querySelector('.bubble').outerHTML = `<div class="errbox">${esc(m.error)}</div>`;
+      else el.querySelector('.md').innerHTML = md(m.content);
+      delete el.dataset.live;
+    }
+    if (!state.messages.some(x => x.id === m.id)) state.messages.push(m);
+    refreshCounts();
+  });
+  es.addEventListener('error', e => {
+    try { const d = JSON.parse(e.data); toast(d.message || '出错'); } catch (_) { }
+  });
+  es.addEventListener('info', e => { try { toast(JSON.parse(e.data).text); } catch (_) { } });
+  es.onerror = () => { $('#sseDot').className = 'dot err'; $('#sseTxt').textContent = '连接断开，重连中'; };
+  es.onopen = () => { $('#sseDot').className = 'dot ok'; $('#sseTxt').textContent = '已连接'; };
 }
 
-window.addEventListener("load", async ()=>{
-  connect();
-  setTimeout(refreshCursorStatus, 800);
-  setInterval(refreshCursorStatus, 30000);
+/* ---------------- 交互 ---------------- */
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    $('#tabTalk').style.display = t.dataset.tab === 'talk' ? '' : 'none';
+    $('#tabAccess').style.display = t.dataset.tab === 'access' ? '' : 'none';
+  };
 });
+
+$('#btnStart').onclick = async () => {
+  const topic = $('#topic').value.trim();
+  if (!topic) { toast('请先填写话题'); $('#topic').focus(); return; }
+  const r = await post('api/start', { topic, rounds: parseInt($('#rounds').value) || 2 });
+  if (!r.ok) { toast('启动失败：' + r.message); return; }
+  state.messages = []; $('#transcript').innerHTML = emptyHTML(); refreshCounts();
+  setStatus('running', 1);
+};
+$('#btnStop').onclick = () => post('api/stop');
+$('#btnReset').onclick = async () => {
+  if (!confirm('清空当前研讨记录？')) return;
+  await post('api/reset');
+  state.messages = []; renderAll(); refreshCounts(); setStatus('idle', 0);
+};
+$('#btnExport').onclick = async () => {
+  const d = await (await fetch(api('api/export'))).json();
+  const blob = new Blob([d.markdown || ''], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'AI圆桌-' + (state.topic || '研讨').slice(0, 20).replace(/[\\/:*?"<>|]/g, '') + '.md';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('已导出 Markdown');
+};
+async function sayNow() {
+  const box = $('#sayBox'); const text = box.value.trim();
+  if (!text) return;
+  const r = await post('api/say', { text });
+  if (r.ok) box.value = '';
+}
+$('#btnSay').onclick = sayNow;
+$('#sayBox').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sayNow(); } });
+$('#sayBox').addEventListener('input', () => { const b = $('#sayBox'); b.style.height = 'auto'; b.style.height = Math.min(140, b.scrollHeight) + 'px'; });
+
+$('#btnSave').onclick = () => saveConfig(false);
+$('#btnReload').onclick = async () => {
+  const s = await (await fetch(api('api/state'))).json();
+  draft = { providers: [], participants: [] };
+  onState(s);
+  toast('已重新读取');
+};
+$('#btnAddRole').onclick = () => {
+  const n = draft.participants.length + 1;
+  const prov = draft.providers.find(p => p.enabled) || draft.providers[0];
+  draft.participants.push({
+    id: 'p' + Date.now().toString(36), name: '参与者 ' + n, providerId: prov ? prov.id : 'kimi',
+    model: '', color: ['#7c8cff', '#f0b45c', '#39d3c3', '#f472b6', '#a3e635'][n % 5], enabled: true,
+    role: '给出明确判断与论据，指出分歧所在。',
+  });
+  renderRoles();
+};
+
+/* ---------------- 启动 ---------------- */
+(async function boot() {
+  try {
+    const [s, cat] = await Promise.all([
+      fetch(api('api/state')).then(r => r.json()),
+      fetch(api('api/llm/models')).then(r => r.json()).catch(() => ({ ok: false })),
+    ]);
+    if (cat && cat.ok) dshCatalog = { providers: cat.providers || [], models: cat.models || {}, current: cat.current };
+    if (cat && cat.current) {
+      const dsh = (s.providers || []).find(p => p.kind === 'dsh');
+      if (dsh && !dsh.provider) { dsh.provider = cat.current.provider; dsh.model = cat.current.model; }
+    }
+    draft = { providers: [], participants: [] };
+    onState(s);
+  } catch (err) {
+    toast('初始化失败：' + err.message);
+  }
+  connect();
+})();
 </script>
 </body>
 </html>
