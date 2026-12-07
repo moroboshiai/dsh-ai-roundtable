@@ -53,7 +53,23 @@ node hall/server.mjs 50070
 
 **雇佣方**：面板暂时走 API——`GET /ai-roundtable/api/hall/employees` 选人，`POST /ai-roundtable/api/hall/hire` 发要约（`{ employeeId, slotRole, maxTasks }`）。对方接单后，远程员工会**自动安装**为 `kind=a2a` 的 provider 和 participant，直接出现在你的圆桌里。
 
-验收反馈（写回履历）目前经大厅接口：`POST /offers/:id/feedback`（凭要约的 offerSecret）。
+验收反馈（写回履历）：插件侧 `POST /ai-roundtable/api/hall/feedback`（`{ accepted, rating, comment }`，默认覆盖全部已安装要约），或直连大厅接口 `POST /offers/:id/feedback`（凭要约的 offerSecret）。
+
+## 开发团队模式（阶段 4 · workflow: "devteam"）
+
+把圆桌从「讨论」升级为「交付」：需求澄清（全员并行）→ 架构设计 → 任务分解（JSON 任务表）→ 依赖波次开发（波内并行，下游自动拿到上游产出）→ 集成验收（LLM 审查 + 人工终验）。
+
+```powershell
+# 启动一个开发项目（也可在配置里把 workflow 固定为 devteam）
+curl -X POST http://127.0.0.1:50066/ai-roundtable/api/start `
+  -H "X-Roundtable-Token: <令牌>" -H "Content-Type: application/json" `
+  -d '{ "topic": "做一个三页的个人主页", "workflow": "devteam" }'
+```
+
+员工用 ` ```file:<相对路径> ` 代码围栏交付文件，写入 `~/.dsh/ai-roundtable/artifacts/workspace/`（git 自动留痕，author=员工名）。面板在 devteam 模式下自动展开三栏：对话 / 项目（任务看板 + 验收按钮 + 工件浏览）/ 配置，「写回履历」按钮把验收结论发回大厅。配套 API：
+
+- `GET /api/artifacts` / `GET /api/artifact?path=`：列出 / 读取工作区产物（≤200KB）；
+- `GET /api/board` / `POST /api/board/task`：任务看板与人工验收（`{ id, status?, acceptance: "accepted" | "rejected" }`）——人工终验是防恶意交付的强制节点，验收后再调 `/api/hall/feedback` 把结论写回大厅履历。
 
 ## 安装
 
@@ -67,7 +83,7 @@ plugin_manager install_bundle  C:\path\to\dsh-ai-roundtable
 ## 使用
 
 1. 打开面板 → **接入与角色** 选项卡，选提供商、填 Key、点「测试连通」。
-2. 回到 **研讨** 选项卡：写话题，选择「AI 共识流程」或「传统自由讨论」，设置辩论轮数、单条输出上限和上下文预算。
+2. 回到 **研讨** 选项卡：写话题，选择「AI 共识流程」「开发团队」或「传统自由讨论」，设置辩论轮数、单条输出上限和上下文预算。
 3. 点「开始研讨」；共识流程中，独立提案阶段各模型不会看到其他模型的提案，之后的质疑与辩论阶段才会逐步共享前序材料。运行中可用底部输入框以主持人身份插话。
 4. 「导出」出 Markdown 纪要。
 

@@ -58,6 +58,8 @@
   .icon{font-size:13px;line-height:1}
 
   .grid{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:16px;flex:1;min-height:0;padding-bottom:16px}
+  .grid.dev{grid-template-columns:minmax(0,1fr) 400px 430px}
+  @media (max-width:1400px){.grid.dev{grid-template-columns:minmax(0,1fr) 430px}.grid.dev #projectCol{grid-column:1/-1;max-height:420px}}
   @media (max-width:1120px){.grid{grid-template-columns:1fr}}
   .card{background:linear-gradient(180deg,#0f1522e6,#0b0f18e6);border:1px solid var(--line);
     border-radius:var(--r);backdrop-filter:blur(8px);box-shadow:0 12px 40px #0006}
@@ -108,6 +110,33 @@
   .composer textarea:focus{border-color:#3b4a6b}
   .composer .go{height:42px;padding:0 16px}
 
+  /* 项目栏（devteam：任务看板 / 工件） */
+  .pane{flex:1;overflow:auto;padding:12px 14px;min-height:0}
+  .task{border:1px solid #1b2537;border-radius:12px;padding:10px 12px;margin-bottom:10px;background:#0d1320}
+  .task.doing{border-color:#3b4b8f}
+  .task-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .task-h .tt{font-weight:600;font-size:13.5px}
+  .task .desc{font-size:12px;color:var(--dim);margin-top:5px;white-space:pre-wrap}
+  .task .files{font-size:11.5px;color:var(--dim2);margin-top:6px}
+  .task .files code{background:#1a2333;padding:0 5px;border-radius:5px;font-size:11px;font-family:Consolas,monospace}
+  .st{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid #2b3b5c;color:#9fb0cd;white-space:nowrap}
+  .st.doing{color:#93c5fd;border-color:#1e3a8a}
+  .st.done{color:#6ee7b7;border-color:#155e4b}
+  .st.failed{color:#fca5a5;border-color:#5b2b2b}
+  .st.accepted{color:#6ee7b7;border-color:#155e4b}
+  .st.rejected{color:#fca5a5;border-color:#5b2b2b}
+  .flist{display:flex;flex-direction:column;gap:4px}
+  .fitem{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #1b2537;border-radius:9px;background:#0d1320;cursor:pointer;font-size:12.5px}
+  .fitem:hover{border-color:#2b3b5c}
+  .fitem.on{border-color:#3b4b8f;background:#0f1726}
+  .fitem .fp{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:Consolas,monospace;font-size:12px}
+  .fitem .fs{color:var(--dim2);font-size:11px;flex:none}
+  .viewer{margin-top:10px;border:1px solid #1b2537;border-radius:10px;background:#0a0f18;display:none}
+  .viewer.on{display:block}
+  .viewer .vh{padding:8px 12px;border-bottom:1px solid #182132;font-size:12px;color:var(--dim);font-family:Consolas,monospace;overflow-wrap:anywhere}
+  .viewer pre{margin:0;padding:12px;overflow:auto;max-height:46vh;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .board-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .board-head .pj{font-weight:600;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .side{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto;max-height:calc(100vh - 120px)}
   .side .card{padding:14px 15px 16px}
   .tabs{display:flex;gap:6px;padding:5px;background:#0d1320;border:1px solid #1b2537;border-radius:12px}
@@ -174,6 +203,23 @@
       </div>
     </div>
 
+    <!-- 项目栏：devteam 模式下显示（任务看板 / 工件） -->
+    <div class="card stage" id="projectCol" style="display:none">
+      <div class="card-h"><span>项目</span><small id="boardSummary"></small><span class="spacer"></span>
+        <button class="mini ghost" id="btnHallFb" title="把验收结论写回大厅员工履历">写回履历</button>
+      </div>
+      <div class="tabs" style="margin:10px 10px 0">
+        <div class="tab on" data-ptab="board">任务看板</div>
+        <div class="tab" data-ptab="files">工件 <span id="fileCount"></span></div>
+      </div>
+      <div class="pane" id="paneBoard"></div>
+      <div class="pane" id="paneFiles" style="display:none">
+        <div style="display:flex;gap:8px;margin-bottom:8px"><span class="spacer"></span><button class="mini ghost" id="btnFilesReload">刷新</button></div>
+        <div class="flist" id="fileList"></div>
+        <div class="viewer" id="fileViewer"><div class="vh" id="fileViewerPath"></div><pre id="fileViewerBody"></pre></div>
+      </div>
+    </div>
+
     <div class="side">
       <div class="tabs">
         <div class="tab on" data-tab="talk">研讨</div>
@@ -189,7 +235,7 @@
           <div><label class="f">单条输出上限 tokens</label><input id="maxTokens" type="number" min="200" max="8000" step="100" value="1200"></div>
         </div>
         <label class="f">研讨流程</label>
-        <select id="workflow"><option value="council">AI 共识流程（提案 → 质疑 → 辩论 → 综合 → 共识）</option><option value="roundtable">传统自由讨论（轮流发言）</option></select>
+        <select id="workflow"><option value="council">AI 共识流程（提案 → 质疑 → 辩论 → 综合 → 共识）</option><option value="devteam">开发团队（澄清 → 架构 → 分解 → 开发 → 验收）</option><option value="roundtable">传统自由讨论（轮流发言）</option></select>
         <label class="f">单次上下文预算（字符）</label><input id="contextBudget" type="number" min="2000" max="50000" step="1000" value="12000">
         <label class="f">参与者</label>
         <div id="participantList"></div>
@@ -264,7 +310,7 @@ function who(m) {
 }
 
 function stageName(stage) {
-  return ({ proposal: '独立提案', critique: '交叉质疑', moderator: '主持人计划', moderator_update: '主持人复核', debate: '集中辩论', synthesis: '方案综合', consensus: '共识确认', roundtable: '自由讨论' })[stage] || stage || '';
+  return ({ proposal: '独立提案', critique: '交叉质疑', moderator: '主持人计划', moderator_update: '主持人复核', debate: '集中辩论', synthesis: '方案综合', consensus: '共识确认', roundtable: '自由讨论', clarify: '需求澄清', architect: '架构设计', plan: '任务分解', develop: '开发', verify: '集成验收' })[stage] || stage || '';
 }
 
 function bubbleHTML(m) {
@@ -356,6 +402,104 @@ function refreshCounts() {
   const last = state.messages[n - 1];
   if (last) $('#kvLast').textContent = who(last).name + ' · ' + new Date((last.ts || Date.now() / 1000) * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
+
+/* ---------------- 项目栏（devteam：任务看板 / 工件） ---------------- */
+const ST_NAME = { pending: '待办', doing: '进行中', done: '完成', failed: '失败' };
+const ACC_NAME = { pending: '待验收', accepted: '已验收', rejected: '已驳回' };
+let filesCache = [];
+let filesLoaded = false;
+
+function devMode() {
+  return state.workflow === 'devteam' || ((state.board && state.board.tasks) || []).length > 0;
+}
+
+function renderProject() {
+  const show = devMode();
+  $('#projectCol').style.display = show ? '' : 'none';
+  document.querySelector('.grid').classList.toggle('dev', show);
+  if (!show) return;
+  const b = state.board || { tasks: [] };
+  const tasks = b.tasks || [];
+  const done = tasks.filter(t => t.status === 'done').length;
+  $('#boardSummary').textContent = tasks.length ? `${done}/${tasks.length} 完成` : '';
+  $('#paneBoard').innerHTML = tasks.length ? `
+    <div class="board-head"><span class="pj" title="${esc(b.project || '')}">${esc(b.project || '当前项目')}</span></div>
+    ${tasks.map(t => {
+      const whoName = (state.participants.find(p => p.id === t.assignee) || {}).name || t.assignee || '未分配';
+      const canAccept = t.status === 'done' && t.acceptance !== 'accepted';
+      return `<div class="task ${t.status}">
+        <div class="task-h">
+          <span class="tt">${esc(t.title || t.id)}</span>
+          <span class="st ${t.status}">${ST_NAME[t.status] || t.status}</span>
+          <span class="st ${t.acceptance || ''}">${ACC_NAME[t.acceptance] || '待验收'}</span>
+          <span class="spacer"></span>
+          <span style="font-size:11.5px;color:var(--dim2)">${esc(whoName)}</span>
+        </div>
+        ${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ''}
+        ${t.error ? `<div class="desc" style="color:#fca5a5">${esc(t.error)}</div>` : ''}
+        ${(t.files || []).length ? `<div class="files">应产出：${t.files.map(f => `<code>${esc(f)}</code>`).join(' ')}</div>` : ''}
+        ${(t.artifacts || []).length ? `<div class="files">已交付：${t.artifacts.map(a => `<code>${esc(a.path)}</code>`).join(' ')}</div>` : ''}
+        ${canAccept ? `<div class="minirows">
+          <button class="mini primary" data-accept="${esc(t.id)}">验收通过</button>
+          <button class="mini danger" data-reject="${esc(t.id)}">驳回</button>
+        </div>` : ''}
+      </div>`;
+    }).join('')}` : `<div class="empty" style="padding:30px 10px"><p>devteam 流程启动后，任务会分解到这里。<br>员工用 file: 代码围栏交付的产物在「工件」页查看。</p></div>`;
+  $('#paneBoard').querySelectorAll('[data-accept]').forEach(el => {
+    el.onclick = async () => {
+      const r = await post('api/board/task', { id: el.dataset.accept, acceptance: 'accepted' });
+      toast(r.ok ? `任务 ${el.dataset.accept} 已验收` : '验收失败：' + (r.message || ''));
+    };
+  });
+  $('#paneBoard').querySelectorAll('[data-reject]').forEach(el => {
+    el.onclick = async () => {
+      const r = await post('api/board/task', { id: el.dataset.reject, acceptance: 'rejected' });
+      toast(r.ok ? `任务 ${el.dataset.reject} 已驳回` : '操作失败：' + (r.message || ''));
+    };
+  });
+}
+
+async function loadArtifacts(force) {
+  if (filesLoaded && !force) return;
+  filesLoaded = true;
+  try {
+    const r = await (await fetch(api('api/artifacts'))).json();
+    filesCache = r.ok ? (r.files || []) : [];
+  } catch (_) { filesCache = []; }
+  renderFiles();
+}
+
+function renderFiles() {
+  $('#fileCount').textContent = filesCache.length ? `(${filesCache.length})` : '';
+  $('#fileList').innerHTML = filesCache.length ? filesCache.map(f => `
+    <div class="fitem" data-fp="${esc(f.path)}"><span class="fp" title="${esc(f.path)}">${esc(f.path)}</span><span class="fs">${f.bytes}B</span></div>`).join('')
+    : '<div class="tip">工作区还没有产物文件</div>';
+  $('#fileList').querySelectorAll('.fitem').forEach(el => {
+    el.onclick = async () => {
+      $('#fileList').querySelectorAll('.fitem').forEach(x => x.classList.toggle('on', x === el));
+      const p = el.dataset.fp;
+      $('#fileViewer').classList.add('on');
+      $('#fileViewerPath').textContent = p;
+      $('#fileViewerBody').textContent = '读取中…';
+      const r = await (await fetch(api('api/artifact?path=' + encodeURIComponent(p)))).json();
+      $('#fileViewerBody').textContent = r.ok ? (r.content || '（空文件）') : '读取失败：' + (r.message || '');
+    };
+  });
+}
+
+document.querySelectorAll('[data-ptab]').forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll('[data-ptab]').forEach(x => x.classList.toggle('on', x === t));
+    $('#paneBoard').style.display = t.dataset.ptab === 'board' ? '' : 'none';
+    $('#paneFiles').style.display = t.dataset.ptab === 'files' ? '' : 'none';
+    if (t.dataset.ptab === 'files') loadArtifacts();
+  };
+});
+$('#btnFilesReload').onclick = () => loadArtifacts(true);
+$('#btnHallFb').onclick = async () => {
+  const r = await post('api/hall/feedback', { accepted: true });
+  toast(r.ok ? '验收结论已写回大厅履历' : (r.message || '没有可反馈的雇佣要约'));
+};
 
 function toast(msg) {
   const t = document.createElement('div');
@@ -585,6 +729,8 @@ function onState(s) {
   setStatus(s.status, s.round);
   renderAll();
   refreshCounts();
+  renderProject();
+  if (devMode() && $('#paneFiles').style.display !== 'none') loadArtifacts(true);
 }
 
 function connect() {

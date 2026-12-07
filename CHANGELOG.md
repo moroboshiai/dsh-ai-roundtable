@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0（RFC-001 阶段 4：工件层 + devteam 项目制开发流程）
+
+- **`workflow: 'devteam'`**：需求澄清（全员并行）→ 架构设计 → 任务分解（架构师输出 JSON 任务表，解析失败回退单任务）→ **依赖波次开发**（deps 拓扑分波、波内并行派发，下游任务上下文自动携带上游产出文件内容）→ 集成验收（LLM 审查 + 人工终验）。
+- **ArtifactStore**：产出经 ` ```file:<相对路径> ` 代码围栏写入 `state/artifacts/workspace/`，路径白名单消毒（禁 `..`/`.git`），每次写入 git commit 留痕（author=员工，git 不可用时退化纯文件）；任务看板 `board.json` 原子落盘并随快照下发。
+- **新 API**：`GET /api/artifacts`、`GET /api/artifact?path=`（≤200KB 截断）、`GET /api/board`、`POST /api/board/task`（任务状态 + accepted/rejected 人工验收）、`POST /api/hall/feedback`（验收结论写回大厅员工履历，补全信誉闭环）。
+- Markdown 导出新增「开发任务与产物」表格（任务/负责/状态/验收/产物文件）。
+- **前端三栏 UI**：devteam 模式下面板自动变为「对话 / 项目 / 配置」三栏——项目栏含任务看板（状态实时刷新、验收通过/驳回按钮）与工件页（工作区文件列表 + 内容查看器）；「写回履历」按钮一键把验收结论发回大厅。
+- 冒烟测试新增 15 项断言（累计 75 项）：devteam 全流程（7 条阶段发言、依赖波次顺序、工件写入/列出/读取、路径穿越拒绝、人工验收、反馈写回履历）。
+
 ## 0.6.0（RFC-001 阶段 3：AI 员工大厅）
 
 - **Hall Service（`hall/server.mjs`）**：零依赖单文件大厅服务，JSON 原子落盘。

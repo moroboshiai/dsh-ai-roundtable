@@ -188,11 +188,14 @@ ArtifactStore（雇佣方 host 本地）
 - ⏳ `acceptPolicy: manual` 的人工确认界面。
 - **验收**：提供方上架 2 个员工；雇佣方从大厅检索、发要约、组队成功（自动化测试已验证，真实跨机待实测）。
 
-### 阶段 4：工件层与项目制开发流程
+### 阶段 4：工件层与项目制开发流程 ✅ 完成（v0.7.0），blobs 与跨机验收待做
 
-- ArtifactStore（git + 看板 + blobs）；`workflow: 'devteam'` 流程模板（需求澄清 → 架构 → 任务分解 → 并行开发 → 集成验收）。
-- 前端三栏：对话 / 工件 / 任务。
-- **验收**：三个远程员工协作产出可运行的最小网站，全程留痕。
+- ✅ ArtifactStore（state 目录下 `artifacts/`）：工作区文件（相对路径白名单消毒，禁 `..`/`.git`）+ git 留痕（每次写入一个 commit，author=员工名，git 不可用时退化为纯文件）+ `board.json` 任务看板；blobs 内容寻址暂以 sha256 摘要登记替代。
+- ✅ `workflow: 'devteam'` 流程模板：需求澄清（并行）→ 架构设计（首位参与者）→ 任务分解（JSON → 看板，格式错误回退单任务）→ 依赖波次开发（波内并行，产出经 ` ```file: ` 围栏写入工作区，下游任务自动拿到上游文件内容）→ 集成验收（LLM 审查 + **人工终验** `POST /api/board/task`，对应 §6 风险 5 的强制验收节点）。
+- ✅ API：`GET /api/artifacts`、`GET /api/artifact?path=`（≤200KB）、`GET /api/board`、`POST /api/board/task`（状态/验收）、`POST /api/hall/feedback`（验收后写回大厅履历，闭环 §4.5 信誉写回）。
+- ✅ Markdown 导出附「开发任务与产物」清单；冒烟测试新增 15 项断言（75 项全绿）。
+- ✅ 前端三栏：devteam 模式下面板自动展开「对话 / 项目（任务看板 + 工件浏览 + 验收按钮）/ 配置」三栏。
+- ⏳ blobs 大工件存储；⏳ 三远程员工真实协作验收。
 
 ### 阶段 5：结算扩展（预留，暂不实现）
 

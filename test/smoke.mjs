@@ -30,7 +30,11 @@ const fakeLlm = {
     const prompt = options.messages?.[0]?.content?.map((x) => x.text || '').join('') || ''
     const pieces = prompt.includes('你是本场研讨的主持人')
       ? [prompt.includes('已有辩论：\n【甲】') ? '{\"speakers\":[],\"focus\":[],\"stop\":true,\"reason\":\"关键问题已得到回应\"}' : '{\"speakers\":[\"a\"],\"focus\":[\"验证核心假设\"],\"stop\":false,\"reason\":\"只需提案作者补充\"}']
-      : ['这是', '桩模型', '的发言。']
+      : prompt.includes('只输出 JSON 数组')
+        ? ['[{\"id\":\"t1\",\"title\":\"骨架\",\"desc\":\"搭建骨架\",\"files\":[\"src/demo.txt\"],\"deps\":[],\"assignee\":\"a\"},{\"id\":\"t2\",\"title\":\"填充\",\"desc\":\"基于骨架填充\",\"files\":[\"src/demo.txt\"],\"deps\":[\"t1\"],\"assignee\":\"b\"}]']
+        : prompt.includes('完成你的开发任务')
+          ? ['```file:src/demo.txt\n这是产出文件\n```']
+          : ['这是', '桩模型', '的发言。']
     for (const piece of pieces) {
       yield { type: 'text-delta', index: 0, text: piece }
     }
@@ -409,11 +413,60 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
     assert(installed && installed.ready === true, '要约被提供方自动接单，远程员工自动安装为 a2a provider')
     const st = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
     assert(st.participants.some((p) => p.id === installed.id && p.enabled), '远程员工自动加入参与者列表')
+
+    // 验收反馈经插件 API 写回大厅履历
+    const fb = JSON.parse((await call('POST', '/ai-roundtable/api/hall/feedback', { accepted: true, rating: 4 })).text())
+    assert(fb.ok && fb.results.every((r) => r.ok), '插件 API 把验收反馈写回大厅')
+    const empAfter = await (await fetch(`${hallUrl}/employees/${emp.id}`)).json()
+    assert(empAfter.reputation.tasks === 1 && empAfter.reputation.rating === 4, '员工履历累计任务数与评分')
   } finally {
     gwServer.closeIdleConnections?.()
     gwServer.close()
     hall.server.close()
   }
+}
+
+// 阶段 4：devteam 流程（澄清 → 架构 → 分解 → 波次开发 → 集成验收 + 工件层 + 看板）
+{
+  // 只留两个本地角色，避免已卸载网关的远程员工拖慢澄清阶段
+  await call('POST', '/ai-roundtable/api/config', {
+    participants: [
+      { id: 'a', name: '甲', providerId: 'dsh', color: '#7c8cff', enabled: true, role: '架构师' },
+      { id: 'b', name: '乙', providerId: 'dsh', color: '#f0b45c', enabled: true, role: '开发' },
+    ],
+  })
+  const dt = JSON.parse((await call('POST', '/ai-roundtable/api/start', { topic: '写一个演示文件', workflow: 'devteam' })).text())
+  assert(dt.ok, 'devteam 流程可以启动')
+  let final = null
+  for (let i = 0; i < 100; i++) {
+    const s = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+    if (s.status === 'done' || s.status === 'error') {
+      final = s
+      break
+    }
+    await new Promise((r) => setTimeout(r, 150))
+  }
+  assert(final && final.status === 'done', `devteam 流程正常结束（实际 ${final?.status}）`)
+  assert(final.messages.length === 7, `澄清2 + 架构1 + 分解1 + 开发2 + 验收1 共 7 条发言（实际 ${final.messages.length}）`)
+  assert(final.messages.some((m) => m.stage === 'verify'), '集成验收阶段已执行')
+  assert(final.board?.tasks?.length === 2 && final.board.tasks.every((t) => t.status === 'done'), '看板两个任务全部完成')
+  assert(final.board.tasks.every((t) => (t.artifacts || []).length === 1), '每个任务各交付 1 个工件')
+  assert(final.board.tasks[1].status === 'done' && final.messages.findIndex((m) => m.stage === 'develop' && m.speaker === 'a') < final.messages.findIndex((m) => m.stage === 'develop' && m.speaker === 'b'), '依赖波次生效：t1 先于 t2 开发')
+
+  const list = JSON.parse((await call('GET', '/ai-roundtable/api/artifacts')).text())
+  assert(list.ok && list.files.some((f) => f.path === 'src/demo.txt'), 'GET /api/artifacts 列出工作区文件')
+  const fileRes = JSON.parse((await call('GET', '/ai-roundtable/api/artifact?path=src%2Fdemo.txt')).text())
+  assert(fileRes.ok && fileRes.content.includes('这是产出文件'), 'GET /api/artifact 读取工件内容')
+  const bad = JSON.parse((await call('GET', '/ai-roundtable/api/artifact?path=..%2Fsecret.txt')).text())
+  assert(bad.ok === false, '路径穿越被工件层拒绝')
+
+  const boardRes = JSON.parse((await call('GET', '/ai-roundtable/api/board')).text())
+  assert(boardRes.ok && boardRes.board.tasks.length === 2, 'GET /api/board 返回任务看板')
+  const acc = JSON.parse((await call('POST', '/ai-roundtable/api/board/task', { id: 't1', acceptance: 'accepted' })).text())
+  assert(acc.ok && acc.task.acceptance === 'accepted', '人工验收结论写上看板')
+
+  const dtReport = JSON.parse((await call('GET', '/ai-roundtable/api/export')).text())
+  assert(dtReport.markdown.includes('开发任务与产物') && dtReport.markdown.includes('src/demo.txt'), 'Markdown 导出包含任务与产物清单')
 }
 
 dispose()
