@@ -5,6 +5,7 @@
  *   node test/smoke.mjs
  */
 import { promises as fs } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -67,11 +68,13 @@ const ctx = {
   },
 }
 
-function fakeReq(method, url, body) {
+let TOKEN = ''
+
+function fakeReq(method, url, body, headers = {}) {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : [])
   req.method = method
   req.url = url
-  req.headers = {}
+  req.headers = { ...(body ? { 'content-type': 'application/json' } : {}), ...headers }
   return req
 }
 
@@ -102,11 +105,12 @@ function fakeRes() {
   return res
 }
 
-async function call(method, path, body) {
+async function call(method, path, body, { auth = true, headers = {} } = {}) {
   const handler = routes[0]?.handler
   if (!handler) throw new Error('路由没有注册')
+  if (auth && TOKEN) headers = { 'x-roundtable-token': TOKEN, ...headers }
   const res = fakeRes()
-  await handler(fakeReq(method, path, body), res)
+  await handler(fakeReq(method, path, body, headers), res)
   return res
 }
 
@@ -136,6 +140,16 @@ await fs.writeFile(
       { id: 'b', name: '乙', providerId: 'dsh', model: '', color: '#f0b45c', enabled: true, role: '角色乙' },
       { id: 'c', name: '丙', providerId: 'kimi', model: '', color: '#39d3c3', enabled: false, role: '角色丙' },
     ],
+    gateway: {
+      enabled: true,
+      name: '桩员工',
+      providerId: 'dsh',
+      role: '测试角色',
+      tokens: [
+        { id: 't1', token: 'gw-token-1', scope: 'discuss', quota: { maxTasks: 2 } },
+        { id: 't2', token: 'gw-token-2', scope: 'discuss', quota: { maxTasks: 10 } },
+      ],
+    },
   }),
   'utf8',
 )
@@ -146,6 +160,18 @@ await new Promise((r) => setTimeout(r, 300))
 
 assert(routes.length === 1 && routes[0].path === '/ai-roundtable', '注册了 /ai-roundtable 前缀路由')
 assert(tools.length === 4, `注册了 4 个工具（实际 ${tools.length}）`)
+
+// 安全前置：访问令牌生成与 API 鉴权
+TOKEN = (await fs.readFile(join(STATE, 'auth-token.txt'), 'utf8')).trim()
+assert(TOKEN.length >= 16, '首次启动生成了 API 访问令牌')
+{
+  const noAuth = await call('GET', '/ai-roundtable/api/state', null, { auth: false })
+  assert(noAuth.statusCode === 401, '缺少令牌时 GET /api/state 返回 401')
+  const badAuth = await call('POST', '/ai-roundtable/api/start', { topic: 'x' }, { auth: false, headers: { 'x-roundtable-token': 'wrong-token-value' } })
+  assert(badAuth.statusCode === 401, '错误令牌的 POST 同样返回 401')
+  const formPost = await call('POST', '/ai-roundtable/api/config', { topic: 'x' }, { headers: { 'content-type': 'text/plain' } })
+  assert(formPost.statusCode === 415, '非 JSON Content-Type 的 POST 被拒绝（415）')
+}
 
 const stateRes = await call('GET', '/ai-roundtable/api/state')
 const state = JSON.parse(stateRes.text())
@@ -168,8 +194,8 @@ for (let i = 0; i < 60; i++) {
   if (s.status === 'done' || s.status === 'error') {
     assert(s.status === 'done', `研讨结束状态为 done（实际 ${s.status}）`)
     assert(s.messages.length === 9, `动态主持流程应产生 9 条阶段发言（实际 ${s.messages.length}）`)
-    assert(s.messages[0].content.includes('桩模型'), 'DSH 参与者拿到了模型输出')
-    assert(s.messages[0].name === '甲' && s.messages[1].name === '乙', '提案阶段按参与者顺序执行')
+    assert(s.messages.slice(0, 2).every((m) => m.content.includes('桩模型')), '提案阶段两位参与者都拿到模型输出')
+    assert(s.messages.slice(0, 2).every((m) => ['甲', '乙'].includes(m.name)) && s.messages[0].name !== s.messages[1].name, '提案阶段两位启用参与者均完成发言（并行派发，记录按完成序）')
     assert(s.messages.some((m) => m.stage === 'proposal') && s.messages.some((m) => m.stage === 'consensus'), '消息带有提案与共识阶段标记')
     assert(s.messages.some((m) => m.stage === 'moderator'), '主持人制定了动态辩论计划')
     assert(s.messages.filter((m) => m.stage === 'debate').length === 1 && s.messages.find((m) => m.stage === 'debate').speaker === 'a', '主持人只调度被选中的参与者进入辩论')
@@ -227,6 +253,108 @@ for (let i = 0; i < 60; i++) {
 
 const exportRes = await call('GET', '/ai-roundtable/api/export')
 assert(JSON.parse(exportRes.text()).markdown.includes('# AI 圆桌'), '导出 Markdown 可用')
+
+// mode: gateway（提供方网关，RFC-001 阶段 2）
+const card = JSON.parse((await call('GET', '/ai-roundtable/gateway/.well-known/agent-card.json', null, { auth: false })).text())
+assert(card.name === '桩员工' && card.endpoints?.rpc === '/ai-roundtable/gateway/a2a', '网关暴露 Agent Card')
+
+const gwRpc = (id, text, token = 'gw-token-1') =>
+  call(
+    'POST',
+    '/ai-roundtable/gateway/a2a',
+    { jsonrpc: '2.0', id, method: 'tasks/send', params: { id: `gw-${id}`, role: 'user', parts: [{ type: 'text', text }] } },
+    { auth: false, headers: { authorization: `Bearer ${token}` } },
+  )
+
+const noGrant = JSON.parse((await gwRpc(0, '无凭据任务', 'wrong-token')).text())
+assert(noGrant.error?.code === -32001, '错误雇佣 token 被网关拒绝')
+
+const done1 = JSON.parse((await gwRpc(1, '任务一')).text())
+assert(done1.result?.status?.state === 'completed' && done1.result.artifacts[0].text.includes('桩模型'), '网关任务返回员工输出（模型在提供方侧执行）')
+assert(done1.result.metadata?.quota?.tasksUsed === 1, '网关记录配额用量')
+
+await gwRpc(2, '任务二')
+const over = JSON.parse((await gwRpc(3, '任务三')).text())
+assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出 maxTasks 被网关配额硬限制')
+
+// A2A 客户端适配器（雇佣方侧）：真实 HTTP 全链路（适配器 → 网关 → 提供方模型 → 交付）
+{
+  const server = createServer((req, res) => routes[0].handler(req, res))
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const port = server.address().port
+  try {
+    const a2a = await import(new URL(`../lib/provider-a2a.js?v=${Date.now()}`, import.meta.url).href)
+    const env = {
+      combinedSignal(outer, ms, msg) {
+        const ctrl = new AbortController()
+        if (outer) outer.addEventListener('abort', () => ctrl.abort(), { once: true })
+        const t = ms ? setTimeout(() => ctrl.abort(new Error(msg || 'timeout')), ms) : null
+        return { signal: ctrl.signal, clear: () => clearTimeout(t) }
+      },
+    }
+    const prov = { id: 'r', kind: 'a2a', label: '远程桩员工', baseUrl: `http://127.0.0.1:${port}/ai-roundtable/gateway`, apiKey: 'gw-token-2' }
+    assert(a2a.ready(env, {}, prov) === true, 'a2a 适配器就绪检查（网关地址 + 雇佣 token）')
+    const remoteCard = await a2a.fetchAgentCard(env, prov)
+    assert(remoteCard?.name === '桩员工', '客户端通过 HTTP 拉到远程员工 Agent Card')
+    let deltas = ''
+    let deltaCalls = 0
+    const out = await a2a.dispatch(env, { id: 'r', name: '远程桩员工', providerId: 'r' }, prov, '请分析这个议题', {
+      onDelta: (t) => {
+        deltas += t
+        deltaCalls++
+      },
+      onNote: () => {},
+      onThinking: () => {},
+      onUsage: () => {},
+      signal: undefined,
+    })
+    assert(out.includes('桩模型') && deltas === out, 'A2A 全链路：雇佣方适配器 → 网关 → 提供方模型 → 交付')
+    assert(deltaCalls > 1, `流式派发收到多次增量（实际 ${deltaCalls} 次）`)
+  } finally {
+    server.closeIdleConnections?.()
+    server.close()
+  }
+}
+
+// 兼容回退：只认 tasks/send 的旧网关
+{
+  const legacy = createServer((req, res) => {
+    let data = ''
+    req.on('data', (c) => (data += c))
+    req.on('end', () => {
+      let body = {}
+      try { body = JSON.parse(data || '{}') } catch { /* ignore */ }
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      if (body.method !== 'tasks/send') {
+        return res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? null, error: { code: -32601, message: '不支持的方法' } }))
+      }
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { id: body.params?.id, status: { state: 'completed' }, artifacts: [{ type: 'text', text: '旧网关交付' }] } }))
+    })
+  })
+  await new Promise((r) => legacy.listen(0, '127.0.0.1', r))
+  try {
+    const a2a = await import(new URL(`../lib/provider-a2a.js?v=${Date.now()}`, import.meta.url).href)
+    const env = {
+      combinedSignal(outer, ms, msg) {
+        const ctrl = new AbortController()
+        if (outer) outer.addEventListener('abort', () => ctrl.abort(), { once: true })
+        const t = ms ? setTimeout(() => ctrl.abort(new Error(msg || 'timeout')), ms) : null
+        return { signal: ctrl.signal, clear: () => clearTimeout(t) }
+      },
+    }
+    const out = await a2a.dispatch(env, { id: 'x', name: 'x' }, { label: '旧网关', baseUrl: `http://127.0.0.1:${legacy.address().port}`, apiKey: 'k' }, '任务', {
+      onDelta: () => {},
+      onNote: () => {},
+      onThinking: () => {},
+      onUsage: () => {},
+      signal: undefined,
+    })
+    assert(out === '旧网关交付', '网关不支持流式时自动回退 tasks/send')
+  } finally {
+    legacy.closeIdleConnections?.()
+    legacy.close()
+  }
+}
 
 dispose()
 assert(routes.length === 0, 'dispose 后路由被清理')

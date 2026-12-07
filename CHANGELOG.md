@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.0（RFC-001 阶段 2：跨用户雇佣最小链路，未发布）
+
+- **mode: gateway（提供方网关）**：`gateway.enabled=true` 时，本插件把指定本地接入包装成一个对外可雇佣的「AI 员工」：
+  - `GET /ai-roundtable/gateway/.well-known/agent-card.json`：能力声明（A2A Agent Card 对齐子集）；
+  - `POST /ai-roundtable/gateway/a2a`：JSON-RPC 2.0 `tasks/send`，Bearer 雇佣 token 认证；
+  - **配额硬限制**（per-token `maxTasks`，持久化于 `gateway-usage.json`）：模型成本由提供方承担，网关可独立拒绝超额任务；
+  - 员工的模型用发布者自己的配置与凭据执行，调用方永远接触不到（D4 凭据不出域）。
+- **kind=a2a（雇佣方适配器）**：新增 `lib/provider-a2a.js`，配置只需「网关地址 + 雇佣 token」；Agent Card 发现、任务派发、usage 回收、10 分钟默认超时。自动注册，参与者可像本地模型一样加入圆桌。
+- **流式派发（tasks/sendSubscribe）**：网关新增 SSE 通道，雇佣方可实时看到远程员工的产出增量与思考过程；客户端遇到只支持 `tasks/send` 的旧网关自动回退一次性交付。
+- **Orchestrator 派发-回收**：提案、交叉质疑、共识投票三个互相独立的阶段改为并行派发（`parallelTurns`），单个参与者（尤其分钟级延迟的远程员工）失败/卡顿不再阻塞整场；stageResults 仍按参与者顺序回收，辩论阶段保持串行语义。
+- 原子写临时文件加随机后缀，支撑并行发言时的并发落盘。
+- 冒烟测试新增 9 项断言，覆盖 Agent Card 暴露、非法 token 拒绝、任务交付、配额计数与硬限制、真实 HTTP 全链路、流式增量与回退路径。
+
+## 0.4.1（安全加固，未发布）
+
+- **API 访问令牌**：`/api/*` 一律要求 `X-Roundtable-Token` 头或 `?token=` 查询参数（后者供 EventSource 使用）。令牌首次启动自动生成，存于状态目录 `auth-token.txt`（0600），由服务端注入首页，不进仓库与快照。修复「任意网页可跨站表单 POST 改配置 → 替换 cursor.cmd → 命令执行」的攻击链。
+- **CSRF 纵深防御**：POST 必须 `Content-Type: application/json`；带 `Origin` 头的请求必须与 Host 同源。
+- **Cursor cmd 白名单校验**：路径必须存在、以 `.cmd/.bat/.exe` 结尾、不含 shell 元字符（`& | < > ^ "`）；workspace 同样校验元字符。
+- **修复 `start()` 竞态**：`busy` 占位提前到所有 await 之前，并发 start 不再双跑。
+- **原子落盘**：`config.json` / `session.json` 先写临时文件再 rename，进程崩溃不再留下截断文件。
+- **DSH / OpenAI 调用超时**：默认 5 分钟（provider `timeoutMs` 可覆盖），远端流挂起不再永久卡住整场研讨。
+- **Cursor 流式增量去重**：`--stream-partial-output` 的 assistant 事件是累积快照，只向前端广播差量，修复面板成段重复。
+- **杂项**：重试正则去重并支持中文「超时」；DSH 就绪检查前移（需已选定 provider/model）；删除死代码导出。
+- **Provider 注册表化**：`callDsh/callOpenAI/callCursor` 抽为 `lib/provider-{dsh,openai,cursor}.js` 适配器，按文件名自动发现注册（`provider-<kind>.js` 放入 lib/ 即生效，版本化动态 import 保持热重载有效）。新增接入方不再需要改引擎本体——这是 RFC-001 阶段 1 的最后一块。
+- 冒烟测试新增令牌生成、401、415 断言。
+
 ## 0.3.0
 
 - 新增 AI 共识流程：独立提案、交叉质疑、集中辩论、方案综合、共识确认。

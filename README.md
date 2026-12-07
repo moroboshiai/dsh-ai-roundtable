@@ -3,15 +3,42 @@
 把多个 AI 组织成可追踪的研讨流程：DSH 本机模型、Kimi、豆包、Cursor 都能上场。默认采用独立提案、交叉质疑、集中辩论、方案综合、共识确认；也保留传统轮流发言模式。
 插件自带给 DSH 侧栏加一个「AI 圆桌」入口，也可以直接用页面或 agent 工具驱动。
 
-## 接入方式（三类）
+## 接入方式（四类）
 
 | 类型 | 说明 | 需要的凭据 |
 | --- | --- | --- |
 | `dsh` | 用 **DSH 自己已配置的模型**（`ctx.llm`），模型列表从 DSH 读取 | 无，登录 DSH 即可 |
 | `openai` | 任意 OpenAI 兼容接口。预设 Kimi `https://agent-gw.kimi.com/coding/v1`（模型 `k3d1-agent`）、豆包 `https://ark.cn-beijing.volces.com/api/v3` | Base URL + API Key + 模型名 |
 | `cursor` | 本机 **Cursor CLI**（`agent -p --output-format stream-json`），消耗你的 Cursor 套餐 | 安装 CLI 并 `agent login` |
+| `a2a` | **远程 AI 员工**：另一位用户在其网关上发布的智能体（A2A 对齐子集） | 网关地址 + 雇佣 token（**不需要对方模型的任何凭据**） |
 
 同一个 provider 可以被多个角色复用：比如让「审查者」用 `deepseek-reasoner`、「发散者」用 `deepseek-chat`，各自填 `dshModel` 覆盖即可。
+
+## 把你的智能体发布为「AI 员工」（mode: gateway）
+
+在 `~/.dsh/ai-roundtable/config.json` 里打开 `gateway`（参考 `config.example.json`）：
+
+```jsonc
+"gateway": {
+  "enabled": true,
+  "name": "后端开发·老周",          // 对外展示的员工名
+  "skills": ["api-design", "node"],
+  "providerId": "dsh",              // 用你自己的哪个接入（模型凭据留在你机器上）
+  "role": "员工的人格化设定",
+  "tokens": [
+    { "id": "hire-001", "token": "<签发给雇主的随机串>", "scope": "discuss", "quota": { "maxTasks": 50 } }
+  ]
+}
+```
+
+之后你的员工即可被远程调用：
+
+- 能力声明：`http://<你的地址>:50066/ai-roundtable/gateway/.well-known/agent-card.json`
+- 任务端点：`POST .../gateway/a2a`（JSON-RPC `tasks/send`，`Authorization: Bearer <token>`）
+
+雇主侧只要在他的 provider 里加一条 `kind: a2a`（`baseUrl` 填你的网关地址、`apiKey` 填你签发的 token），就能把你的员工拉进他的圆桌。**模型调用发生在你自己机器上、花的是你自己的额度**——请务必给每个 token 配 `quota.maxTasks`（网关侧硬限制），用量持久化在 `gateway-usage.json`。
+
+派发默认走 `tasks/sendSubscribe`（SSE 流式，雇主实时看到产出过程），旧网关自动回退 `tasks/send` 一次性交付。圆桌的提案、交叉质疑、共识投票阶段会**并行派发**给所有参与者——远程员工响应慢不会拖住整场研讨。
 
 ## 安装
 
@@ -79,9 +106,11 @@ roundtable_stop()
 
 ## 安全
 
+- **API 访问令牌**：`/api/*` 一律要求令牌（`X-Roundtable-Token` 头或 `?token=` 查询参数）。令牌首次启动自动生成，保存在 `~/.dsh/ai-roundtable/auth-token.txt`（0600 权限），由服务端注入面板首页，外部页面无法获知。直接调 API 时从该文件读取。
+- **CSRF 防御**：POST 必须是 `application/json`，且带 `Origin` 头的请求必须与 Host 同源——阻止恶意网页跨站提交。
 - API Key 只存在 `~/.dsh/ai-roundtable/config.json`，`/api/state` 返回的是打码值（`sk-k••••6ZHO`），前端不回传明文。
-- 插件仓库里不要提交 `config.json`（`.gitignore` 已排除），只提交 `config.example.json`。
-- Cursor 参与者默认 `--mode ask`，不会改你的文件。
+- 插件仓库里不要提交 `config.json` 与 `auth-token.txt`（均位于状态目录而非插件目录），只提交 `config.example.json`。
+- Cursor 参与者默认 `--mode ask`，不会改你的文件；`cmd` 路径做白名单校验（必须存在、`.cmd/.bat/.exe` 结尾、不含 shell 元字符）。
 
 ## 研讨流程与用量统计
 

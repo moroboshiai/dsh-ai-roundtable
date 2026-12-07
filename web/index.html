@@ -234,7 +234,8 @@
 
 <script>
 const $ = (s, r = document) => r.querySelector(s);
-const api = p => p.replace(/^\//, '');
+const TOKEN = window.__RT_TOKEN__ || ''; // 由服务端注入首页
+const api = p => p.replace(/^\//, '') + (p.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
 const state = { messages: [], status: 'idle', round: 0, total_rounds: 2, topic: '', participants: [], providers: [], llmAvailable: false, workflow: 'council', metrics: {} };
 let draft = { providers: [], participants: [] };
 let dshCatalog = { providers: [], models: {}, current: null };

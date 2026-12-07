@@ -84,6 +84,10 @@ await fs.writeFile(
 const mod = await import(new URL(`../lib/engine.js?v=${Date.now()}`, import.meta.url).href)
 mod.setup(ctx)
 
+// 引擎初始化后会在状态目录生成 API 访问令牌；自动跑一轮的请求需要携带
+await new Promise((r) => setTimeout(r, 300))
+const TOKEN = await fs.readFile(join(STATE, 'auth-token.txt'), 'utf8').then((t) => t.trim()).catch(() => '')
+
 const server = createServer(async (req, res) => {
   const handler = routes[0]?.handler
   if (!handler) {
@@ -100,13 +104,14 @@ server.listen(PORT, '127.0.0.1', () => {
 // 自动跑一轮，让页面有内容
 setTimeout(async () => {
   const base = `http://127.0.0.1:${PORT}/ai-roundtable`
-  await fetch(`${base}/api/start`, {
+  const q = `?token=${encodeURIComponent(TOKEN)}`
+  await fetch(`${base}/api/start${q}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ topic: '要不要给这个多 AI 圆桌加「自动总结 + 决议」功能？', rounds: 1 }),
   }).catch(() => {})
   for (let i = 0; i < 120; i++) {
-    const s = await fetch(`${base}/api/state`).then((r) => r.json()).catch(() => null)
+    const s = await fetch(`${base}/api/state${q}`).then((r) => r.json()).catch(() => null)
     if (s && (s.status === 'done' || s.status === 'error')) {
       console.log('预览数据就绪：', s.status, s.messages.length, '条')
       break

@@ -40,6 +40,15 @@
       "timeoutMs": 420000,
       "retries": 3,
       "workspace": "<your-workspace>"
+    },
+    {
+      "id": "remote",
+      "kind": "a2a",
+      "label": "远程 AI 员工（A2A 网关）",
+      "enabled": false,
+      "baseUrl": "http://<provider-host>:50066/ai-roundtable/gateway",
+      "apiKey": "<hire-token-from-provider>",
+      "model": ""
     }
   ],
   "participants": [
@@ -70,5 +79,18 @@
     }
   ],
   "workflow": "council",
-  "contextBudget": 12000
+  "contextBudget": 12000,
+  "gateway": {
+    "enabled": false,
+    "name": "我的 AI 员工",
+    "description": "例如：擅长 Node.js 后端与 API 设计",
+    "skills": ["api-design", "node"],
+    "providerId": "dsh",
+    "model": "",
+    "role": "后端开发视角：先给接口契约，再给实现要点与验收标准。",
+    "acceptPolicy": "auto",
+    "tokens": [
+      { "id": "hire-001", "token": "<generate-a-long-random-token>", "scope": "discuss", "quota": { "maxTasks": 50 } }
+    ]
+  }
 }
