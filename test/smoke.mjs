@@ -951,6 +951,82 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
   cap.server.close()
 }
 
+// 阶段 7：运行中任务中断与断点续跑（REVIEW-v1 P0-3）
+{
+  const sessionFile = join(STATE, 'session.json')
+  const boardFile = join(STATE, 'artifacts', 'board.json')
+  const restartEngine = async () => {
+    dispose()
+    dispose = mod.setup(ctx)
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  const poisonSession = async (stage) => {
+    const raw = JSON.parse(await fs.readFile(sessionFile, 'utf8'))
+    raw.status = 'running' // 模拟进程在研讨中途被杀
+    raw.stage = stage
+    await fs.writeFile(sessionFile, JSON.stringify(raw, null, 2), 'utf8')
+  }
+
+  // A) devteam：中断时 doing 的任务重置为 pending 重跑，已完成阶段不重跑
+  await call('POST', '/ai-roundtable/api/start', { topic: '续跑测试项目', workflow: 'devteam' })
+  const dtDone = await waitFinished()
+  assert(dtDone?.status === 'done' && dtDone.board.tasks.every((t) => t.status === 'done'), '先跑完一场 devteam 作为断点基线')
+  await poisonSession('开发 · 第 1 波')
+  const boardRaw = JSON.parse(await fs.readFile(boardFile, 'utf8'))
+  boardRaw.tasks[1].status = 'doing' // 模拟 t2 正在开发时进程被杀
+  await fs.writeFile(boardFile, JSON.stringify(boardRaw, null, 2), 'utf8')
+  await restartEngine()
+  const st1 = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+  assert(st1.status === 'interrupted' && st1.interrupted?.stage === '开发 · 第 1 波' && st1.interrupted?.workflow === 'devteam', '重启后 running 残留被显式标记为 interrupted（不再静默落回 idle）')
+  const msgCountBefore = st1.messages.length
+  const rv = JSON.parse((await call('POST', '/ai-roundtable/api/resume', {})).text())
+  assert(rv.ok && rv.resumedFrom?.stage === '开发 · 第 1 波', `断点续跑可以启动（实际返回：${JSON.stringify(rv)}）`)
+  const dtResumed = await waitFinished()
+  assert(dtResumed?.status === 'done', 'devteam 续跑完成')
+  assert(!dtResumed.messages.slice(msgCountBefore).some((m) => ['clarify', 'architect', 'plan'].includes(m.stage)), '澄清/架构/分解阶段未重跑')
+  assert(dtResumed.messages.slice(msgCountBefore).filter((m) => m.stage === 'develop').length === 1, '只有中断的 t2 重跑开发')
+  assert(dtResumed.board.tasks.every((t) => t.status === 'done'), '续跑后看板全部完成')
+
+  // B) council：提案+质疑保留，辩论/综合/共识重跑
+  await call('POST', '/ai-roundtable/api/start', { topic: '续跑测试议题', workflow: 'council', rounds: 1 })
+  const cDone = await waitFinished()
+  assert(cDone?.status === 'done', '先跑完一场 council 作为断点基线')
+  const proposalCount = cDone.messages.filter((m) => m.stage === 'proposal').length
+  await poisonSession('集中辩论 · 第 1 轮')
+  await restartEngine()
+  const st2 = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+  assert(st2.status === 'interrupted', 'council 中断同样被标记')
+  assert(JSON.parse((await call('POST', '/ai-roundtable/api/resume', {})).text()).ok, 'council 断点续跑可以启动')
+  const cResumed = await waitFinished()
+  assert(cResumed?.status === 'done', 'council 续跑完成')
+  assert(cResumed.messages.filter((m) => m.stage === 'proposal').length === proposalCount, '独立提案未重跑（保留中断前结果）')
+  assert(cResumed.messages.slice(st2.messages.length).some((m) => m.stage === 'consensus'), '共识阶段在续跑中重新执行')
+
+  // C) 没有断点时 resume 明确报错
+  const noResume = JSON.parse((await call('POST', '/ai-roundtable/api/resume', {})).text())
+  assert(noResume.ok === false && /没有可续跑/.test(noResume.message || ''), '无断点时 resume 明确报错')
+
+  // D) 参与者配置漂移 → 拒绝续跑并说明原因（诚实失败）
+  await poisonSession('集中辩论 · 第 1 轮')
+  await restartEngine()
+  await call('POST', '/ai-roundtable/api/config', {
+    participants: [{ id: 'b', name: '乙', providerId: 'dsh', color: '#f0b45c', enabled: true, lead: true, role: '架构师' }],
+  })
+  const drift = JSON.parse((await call('POST', '/ai-roundtable/api/resume', {})).text())
+  assert(drift.ok === false && /不一致/.test(drift.message || ''), '参与者配置漂移时拒绝续跑并说明原因')
+  const stDrift = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+  assert(stDrift.status === 'interrupted', '续跑失败后状态保持「已中断」（可修好配置再续）')
+  // 恢复参与者配置，确认可以续跑成功
+  await call('POST', '/ai-roundtable/api/config', {
+    participants: [
+      { id: 'a', name: '甲', providerId: 'dsh', color: '#7c8cff', enabled: true, role: '开发' },
+      { id: 'b', name: '乙', providerId: 'dsh', color: '#f0b45c', enabled: true, lead: true, role: '架构师' },
+    ],
+  })
+  assert(JSON.parse((await call('POST', '/ai-roundtable/api/resume', {})).text()).ok, '配置恢复后续跑成功')
+  assert((await waitFinished())?.status === 'done', '漂移恢复后的续跑正常完成')
+}
+
 dispose()
 assert(routes.length === 0, 'dispose 后路由被清理')
 assert(tools.length === 0, 'dispose 后工具被清理')

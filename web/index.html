@@ -188,6 +188,7 @@
     </div>
     <div class="actions">
       <button id="btnStart" class="primary"><span class="icon">▶</span>开始研讨</button>
+      <button id="btnResume" class="primary" style="display:none"><span class="icon">↻</span>从断点续跑</button>
       <button id="btnStop" class="danger" style="display:none"><span class="icon">■</span>停止</button>
       <button id="btnReset" class="ghost"><span class="icon">↺</span>重置</button>
       <button id="btnExport" class="ghost"><span class="icon">↓</span>导出</button>
@@ -405,9 +406,9 @@ function ensureStreaming(id, speaker, model) {
 function setStatus(st, round) {
   state.status = st;
   if (round !== undefined) state.round = round;
-  const map = { idle: '空闲', running: '研讨中', done: '已完成', stopped: '已停止', error: '出错' };
+  const map = { idle: '空闲', running: '研讨中', done: '已完成', stopped: '已停止', error: '出错', interrupted: '已中断' };
   $('#stTxt').textContent = map[st] || st;
-  $('#stDot').className = 'dot ' + (st === 'running' ? 'warn live' : st === 'done' ? 'ok' : st === 'error' ? 'err' : '');
+  $('#stDot').className = 'dot ' + (st === 'running' ? 'warn live' : st === 'done' ? 'ok' : st === 'error' || st === 'interrupted' ? 'err' : '');
   $('#kvStatus').textContent = map[st] || st;
   $('#kvRound').textContent = st === 'idle' ? '—' : (state.stage || `第 ${state.round} / ${state.total_rounds} 轮`);
   $('#roundChip').style.display = ['running', 'done', 'stopped'].includes(st) ? '' : 'none';
@@ -417,6 +418,12 @@ function setStatus(st, round) {
   $('#contextBudget').disabled = st === 'running';
   $('#btnStart').style.display = st === 'running' ? 'none' : '';
   $('#btnStop').style.display = st === 'running' ? '' : 'none';
+  const resumeBtn = $('#btnResume');
+  resumeBtn.style.display = st === 'interrupted' ? '' : 'none';
+  if (st === 'interrupted') {
+    const bp = state.interrupted;
+    resumeBtn.innerHTML = `<span class="icon">↻</span>从断点续跑` + (bp && bp.stage ? `（${esc(bp.stage)}）` : '');
+  }
   $('#btnStart').innerHTML = `<span class="icon">▶</span>` + (['stopped', 'done'].includes(st) ? '重新开始' : '开始研讨');
   document.querySelectorAll('#topic,#rounds,#maxTokens').forEach(e => { e.disabled = st === 'running'; });
 }
@@ -1005,6 +1012,10 @@ $('#btnStart').onclick = async () => {
   setStatus('running', 1);
 };
 $('#btnStop').onclick = () => post('api/stop');
+$('#btnResume').onclick = async () => {
+  const r = await post('api/resume', {});
+  toast(r.ok ? '已从断点恢复研讨' : '续跑失败：' + (r.message || ''));
+};
 $('#btnReset').onclick = async () => {
   if (!confirm('清空当前研讨记录？')) return;
   await post('api/reset');
