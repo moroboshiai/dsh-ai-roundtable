@@ -89,8 +89,14 @@
     "model": "",
     "role": "后端开发视角：先给接口契约，再给实现要点与验收标准。",
     "acceptPolicy": "auto",
+    "publicUrl": "http://<your-host>:50066/ai-roundtable/gateway",
     "tokens": [
       { "id": "hire-001", "token": "<generate-a-long-random-token>", "scope": "discuss", "quota": { "maxTasks": 50 } }
     ]
+  },
+  "hall": {
+    "url": "http://127.0.0.1:50070",
+    "publish": false,
+    "pollMs": 5000
   }
 }

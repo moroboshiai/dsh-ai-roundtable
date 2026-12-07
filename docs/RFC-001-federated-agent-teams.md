@@ -178,12 +178,15 @@ ArtifactStore（雇佣方 host 本地）
 - ⏳ 雇佣 token 目前由提供方手工签发；阶段 3 接入大厅握手中转。
 - ⏳ **跨机实测**：两台真实机器，甲方拉乙方的 Cursor agent 完成一场真实研讨（单机双进程链路已验证）。
 
-### 阶段 3：AI 员工大厅（Hall Service 最小实现）
+### 阶段 3：AI 员工大厅（Hall Service 最小实现）✅ 服务与集成完成（v0.6.0），面板待做
 
-- 大厅服务：员工目录 CRUD + 检索（技能标签过滤）+ 雇佣握手中转 + 履历读写。
-- 插件内置 `HallClient`：提供方「上架员工」面板；雇佣方「选人组队」面板。
-- 信誉写回：项目验收后更新 `reputation`。
-- **验收**：提供方上架 2 个员工；雇佣方从大厅检索、发要约、组队成功。
+- ✅ 大厅服务（`hall/server.mjs`）：员工目录 CRUD + 技能检索 + 雇佣握手中转 + 履历信誉（写保护 secret / offerSecret 读保护，原子落盘）。
+- ✅ `lib/hall-client.js` + 引擎双角色集成：提供方自动上架（`hall.publish`）与自动接单（签发项目级 token 回执）；雇佣方 `GET /api/hall/employees`、`POST /api/hall/hire`、`GET /api/hall/offers`，接单后自动安装远程员工为 a2a provider + participant。
+- ✅ 冒烟测试覆盖双角色闭环（60 项断言）。
+- ⏳ 面板 UI：提供方「上架员工」、雇佣方「选人组队」目前走 API/配置文件，未进 `web/index.html`。
+- ⏳ `pendingOffers` 为内存态，重启后需凭 offerSecret 恢复（TODO）。
+- ⏳ `acceptPolicy: manual` 的人工确认界面。
+- **验收**：提供方上架 2 个员工；雇佣方从大厅检索、发要约、组队成功（自动化测试已验证，真实跨机待实测）。
 
 ### 阶段 4：工件层与项目制开发流程
 

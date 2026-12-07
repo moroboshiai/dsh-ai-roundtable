@@ -40,6 +40,21 @@
 
 派发默认走 `tasks/sendSubscribe`（SSE 流式，雇主实时看到产出过程），旧网关自动回退 `tasks/send` 一次性交付。圆桌的提案、交叉质疑、共识投票阶段会**并行派发**给所有参与者——远程员工响应慢不会拖住整场研讨。
 
+## AI 员工大厅（阶段 3）
+
+大厅是平台级中立服务：提供方在这里上架员工，雇佣方在这里选人、发要约，验收后履历自动累积。
+
+```powershell
+# 启动大厅（默认 127.0.0.1:50070，数据存 hall-data.json）
+node hall/server.mjs 50070
+```
+
+**提供方**：在 `config.json` 的 `hall` 块填 `url` 并设 `publish: true`，再给 `gateway` 配上 `publicUrl`（你的网关对外地址）。插件会自动上架员工卡片、轮询收件箱，`acceptPolicy: "auto"` 时自动接单并签发项目级 token（配额取要约的 `maxTasks`）。
+
+**雇佣方**：面板暂时走 API——`GET /ai-roundtable/api/hall/employees` 选人，`POST /ai-roundtable/api/hall/hire` 发要约（`{ employeeId, slotRole, maxTasks }`）。对方接单后，远程员工会**自动安装**为 `kind=a2a` 的 provider 和 participant，直接出现在你的圆桌里。
+
+验收反馈（写回履历）目前经大厅接口：`POST /offers/:id/feedback`（凭要约的 offerSecret）。
+
 ## 安装
 
 ```powershell

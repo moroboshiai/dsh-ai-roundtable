@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.5.0（RFC-001 阶段 2：跨用户雇佣最小链路，未发布）
+## 0.6.0（RFC-001 阶段 3：AI 员工大厅）
+
+- **Hall Service（`hall/server.mjs`）**：零依赖单文件大厅服务，JSON 原子落盘。
+  - 员工目录：上架/更新（写保护 secret）、按技能/可用状态检索、公开视图不泄漏 secret；
+  - 雇佣握手中转：要约（offerSecret 读保护）→ 提供方收件箱 → 接单/拒绝 → 回执（雇佣 token 由提供方签发，大厅只存证）；
+  - 履历信誉：验收反馈写回 `tasks / acceptRate / rating`。
+- **HallClient（`lib/hall-client.js`）**：插件与大厅的交互层，热重载安全的版本化加载。
+- **提供方集成**：`hall.publish=true` 时自动上架/维护员工卡片（60s 节流），轮询收件箱，`acceptPolicy=auto` 时自动接单——签发项目级 token（配额取要约 `maxTasks`）并回执。
+- **雇佣方集成**：新增 `GET /api/hall/employees`（选人）、`POST /api/hall/hire`（发要约）、`GET /api/hall/offers`（跟踪）；要约被接单后**自动安装远程员工**为 `kind=a2a` provider + participant，即刻可进圆桌。
+- 配置新增 `hall` 块与 `gateway.publicUrl` / `gateway.employeeId`；`/api/config` 支持 hall/gateway 键（tokens 不经 API）。
+- 冒烟测试新增 11 项断言，覆盖大厅 CRUD/握手/信誉与「上架 → 雇佣 → 自动接单 → 自动安装」双角色闭环。
+
+## 0.5.0（RFC-001 阶段 2：跨用户雇佣最小链路）
 
 - **mode: gateway（提供方网关）**：`gateway.enabled=true` 时，本插件把指定本地接入包装成一个对外可雇佣的「AI 员工」：
   - `GET /ai-roundtable/gateway/.well-known/agent-card.json`：能力声明（A2A Agent Card 对齐子集）；
@@ -13,7 +25,7 @@
 - 原子写临时文件加随机后缀，支撑并行发言时的并发落盘。
 - 冒烟测试新增 9 项断言，覆盖 Agent Card 暴露、非法 token 拒绝、任务交付、配额计数与硬限制、真实 HTTP 全链路、流式增量与回退路径。
 
-## 0.4.1（安全加固，未发布）
+## 0.4.1（安全加固）
 
 - **API 访问令牌**：`/api/*` 一律要求 `X-Roundtable-Token` 头或 `?token=` 查询参数（后者供 EventSource 使用）。令牌首次启动自动生成，存于状态目录 `auth-token.txt`（0600），由服务端注入首页，不进仓库与快照。修复「任意网页可跨站表单 POST 改配置 → 替换 cursor.cmd → 命令执行」的攻击链。
 - **CSRF 纵深防御**：POST 必须 `Content-Type: application/json`；带 `Origin` 头的请求必须与 Host 同源。

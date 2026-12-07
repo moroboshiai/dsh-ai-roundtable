@@ -356,6 +356,66 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
   }
 }
 
+// 阶段 3：AI 员工大厅（Hall Service · RFC-001）
+{
+  const { startHall } = await import(new URL('../hall/server.mjs', import.meta.url).href)
+  const hall = await startHall({ port: 0, dataFile: join(STATE, 'hall-data.json') })
+  const gwServer = createServer((req, res) => routes[0].handler(req, res))
+  await new Promise((r) => gwServer.listen(0, '127.0.0.1', r))
+  try {
+    const hallUrl = `http://127.0.0.1:${hall.port}`
+    // 大厅基础接口（模拟另一位提供方直连上架）
+    const pub = await (await fetch(`${hallUrl}/employees`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '直连员工', skills: ['sql'], gatewayUrl: 'http://example/gw' }) })).json()
+    assert(pub.ok && pub.id && pub.secret, '大厅接受员工上架并签发写保护 secret')
+    const filtered = await (await fetch(`${hallUrl}/employees?skill=sql`)).json()
+    assert(filtered.length === 1 && filtered[0].secret === undefined, '大厅可按技能检索且不泄漏 secret')
+
+    // 大厅层完整握手 + 信誉写回
+    const off = await (await fetch(`${hallUrl}/offers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employeeId: pub.id, slotRole: '后端', quota: { maxTasks: 3 } }) })).json()
+    assert(off.ok && off.offerSecret, '雇佣方在大厅创建要约')
+    const inboxRows = await (await fetch(`${hallUrl}/offers/inbox?employeeId=${pub.id}&secret=${encodeURIComponent(pub.secret)}`)).json()
+    assert(inboxRows.length === 1 && inboxRows[0].status === 'pending' && inboxRows[0].offerSecret === undefined, '提供方收件箱收到要约且不泄漏 offerSecret')
+    await (await fetch(`${hallUrl}/offers/${off.id}/respond`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: pub.secret, accept: true, participantToken: 'tok-1', gatewayUrl: 'http://example/gw' }) })).json()
+    const got = await (await fetch(`${hallUrl}/offers/${off.id}?secret=${encodeURIComponent(off.offerSecret)}`)).json()
+    assert(got.status === 'accepted' && got.acceptance.participantToken === 'tok-1', '雇佣方拿到接单回执（含雇佣 token）')
+    await (await fetch(`${hallUrl}/offers/${off.id}/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: off.offerSecret, accepted: true, rating: 5 }) })).json()
+    const rep = await (await fetch(`${hallUrl}/employees/${pub.id}`)).json()
+    assert(rep.reputation.tasks === 1 && rep.reputation.rating === 5, '验收反馈写回员工履历')
+
+    // 插件接入大厅：提供方自动上架 + 雇佣方要约 + 自动接单安装（同一引擎双角色）
+    await call('POST', '/ai-roundtable/api/config', {
+      hall: { url: hallUrl, publish: true, pollMs: 300 },
+      gateway: { publicUrl: `http://127.0.0.1:${gwServer.address().port}/ai-roundtable/gateway`, acceptPolicy: 'auto' },
+    })
+    let emp = null
+    for (let i = 0; i < 40; i++) {
+      const l = await (await fetch(`${hallUrl}/employees`)).json()
+      emp = l.find((e) => e.name === '桩员工')
+      if (emp) break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert(emp && emp.gatewayUrl.includes('/ai-roundtable/gateway'), '插件作为提供方自动上架员工到大厅')
+
+    const hired = JSON.parse((await call('POST', '/ai-roundtable/api/hall/hire', { employeeId: emp.id, slotRole: '分析者', maxTasks: 5 })).text())
+    assert(hired.ok, '雇佣方通过插件 API 发起雇佣要约')
+
+    let installed = null
+    for (let i = 0; i < 50; i++) {
+      const s = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+      installed = s.providers.find((p) => p.kind === 'a2a' && p.id.startsWith('hall-'))
+      if (installed) break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert(installed && installed.ready === true, '要约被提供方自动接单，远程员工自动安装为 a2a provider')
+    const st = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+    assert(st.participants.some((p) => p.id === installed.id && p.enabled), '远程员工自动加入参与者列表')
+  } finally {
+    gwServer.closeIdleConnections?.()
+    gwServer.close()
+    hall.server.close()
+  }
+}
+
 dispose()
 assert(routes.length === 0, 'dispose 后路由被清理')
 assert(tools.length === 0, 'dispose 后工具被清理')
