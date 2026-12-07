@@ -167,6 +167,7 @@
   .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid #2b3b5c;color:#9fb0cd}
   .badge.ok{color:#6ee7b7;border-color:#155e4b}
   .badge.err{color:#fca5a5;border-color:#5b2b2b}
+  .badge.warn{color:#fbbf24;border-color:#6b5618}
   .toast-wrap{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:99}
   .toast{background:#1a1010;border:1px solid #5b2b2b;color:#ffc9c9;padding:10px 14px;border-radius:11px;font-size:13px;box-shadow:0 10px 30px #0008;animation:in .3s;max-width:380px}
   .foot{padding:0 4px 12px;font-size:11.5px;color:var(--dim2);display:flex;gap:16px;flex-wrap:wrap}
@@ -250,6 +251,12 @@
           <button class="mini primary" id="btnSave">保存</button>
         </div>
         <div id="providerList" style="margin-top:10px"></div>
+        <div class="field" style="margin-top:10px"><label class="f">远程员工身份验证</label>
+          <select id="trustMode">
+            <option value="compatibility">兼容模式：未验证节点可用，但不标记为可信</option>
+            <option value="strict">严格模式：未通过签名验证的节点拒绝安装，并停用存量</option>
+          </select>
+        </div>
 
         <div style="display:flex;align-items:center;gap:8px;margin-top:16px"><b style="font-size:13px">角色</b><span class="spacer"></span>
           <button class="mini ghost" id="btnAddRole">+ 新增角色</button>
@@ -728,10 +735,16 @@ function renderProviders() {
         <input type="password" data-p="${p.id}" data-k="apiKey" value="" placeholder="${p.apiKeyMask ? '留空表示不修改' : '粘贴 API Key'}"></div>
         <div class="field"><label class="f">模型</label><input type="text" data-p="${p.id}" data-k="model" value="${esc(p.model || '')}"></div>`);
     }
+    const trustBadge = p.kind === 'a2a'
+      ? (p.trustDisabled ? '<span class="badge err">未验证 · 已停用</span>'
+        : p.verified === true ? '<span class="badge ok">身份已验证</span>'
+        : '<span class="badge warn">身份未验证</span>')
+      : '';
     return `<div class="pcard ${p.enabled ? 'on' : ''}">
       <div class="pcard-h">
         <div class="nm">${esc(p.label)}</div>
         <span class="badge">${p.kind}</span>
+        ${trustBadge}
         <div class="switch ${p.enabled ? 'on' : ''}" data-ptoggle="${p.id}"></div>
       </div>
       ${rows.join('')}
@@ -886,6 +899,8 @@ async function saveConfig(silent = false) {
 
 function onState(s) {
   Object.assign(state, s);
+  const tm = $('#trustMode');
+  if (tm && document.activeElement !== tm) tm.value = (s.trust && s.trust.mode) || 'compatibility';
   $('#topic').value = s.topic || '';
   $('#rounds').value = s.total_rounds || 2;
   $('#maxTokens').value = s.maxTokens || 1200;
@@ -904,6 +919,11 @@ function onState(s) {
   renderProject();
   if (devMode() && $('#paneFiles').style.display !== 'none') loadArtifacts(true);
 }
+
+$('#trustMode').onchange = async (e) => {
+  const r = await post('api/config', { trust: { mode: e.target.value } });
+  toast(r.ok ? (e.target.value === 'strict' ? '已切换到严格模式：未验证的远程员工已停用' : '已切换到兼容模式') : '切换失败：' + (r.message || ''));
+};
 
 function connect() {
   const es = new EventSource(api('api/events'));

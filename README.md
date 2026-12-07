@@ -147,6 +147,7 @@ roundtable_stop()
 - API Key 只存在 `~/.dsh/ai-roundtable/config.json`，`/api/state` 返回的是打码值（`sk-k••••6ZHO`），前端不回传明文。
 - 插件仓库里不要提交 `config.json` 与 `auth-token.txt`（均位于状态目录而非插件目录），只提交 `config.example.json`。
 - Cursor 参与者默认 `--mode ask`，不会改你的文件；`cmd` 路径做白名单校验（必须存在、`.cmd/.bat/.exe` 结尾、不含 shell 元字符）。
+- **远程员工身份验证模式**：`trust.mode` 设为 `strict` 时，未通过签名 Agent Card 验证的节点拒绝安装、已安装的未验证接入自动停用；默认 `compatibility` 兼容旧版无签名网关（允许安装但标记「身份未验证」，不进入可信集合）。
 
 ## 研讨流程与用量统计
 

@@ -99,5 +99,8 @@
     "url": "http://127.0.0.1:50070",
     "publish": false,
     "pollMs": 5000
+  },
+  "trust": {
+    "mode": "compatibility"
   }
 }

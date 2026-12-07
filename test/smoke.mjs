@@ -292,6 +292,10 @@ assert(/^nd_[0-9a-f]{24}$/.test(card.nodeId || '') && card.publicKey && card.sig
   assert(nid.verifyCard(tampered).ok === false, '篡改卡片任意字段后校验失败')
   const wrongId = { ...signed, nodeId: 'nd_' + '0'.repeat(24) }
   assert(nid.verifyCard(wrongId).ok === false, 'nodeId 与公钥不匹配被拒绝')
+  const unsigned = nid.verifyCard({ name: '旧版员工', skills: [] })
+  assert(unsigned.ok === true && unsigned.unsigned === true, '无签名卡片返回 unsigned 标记（由调用方决定降级策略）')
+  const missingFields = nid.verifyCard({ signature: signed.signature, name: '缺字段' })
+  assert(missingFields.ok === false && /缺少/.test(missingFields.reason || ''), '签名卡片缺少 publicKey/nodeId 被拒绝')
   const known = {}
   assert(nid.tofuCheck(known, nid.verifyCard(signed)).ok === true, 'TOFU 首次登记通过')
   const fs2 = await import('node:fs/promises')
@@ -767,6 +771,66 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
   assert(failAcc1.statusCode === 409 && failAcc2.statusCode === 409, 'failed / blocked 任务验收均被 409 拦截')
   const failReport = JSON.parse((await call('GET', '/ai-roundtable/api/export')).text())
   assert(failReport.markdown.includes('终态对账') && failReport.markdown.includes('未整体交付'), 'Markdown 导出明确标注未交付，不报假成功')
+}
+
+// 阶段 5：Agent Card 严格验证开关（REVIEW-v1 P1-2）
+{
+  const probe = new mod.Engine(null)
+  const freshCfg = (mode) => ({ providers: [], participants: [], trust: { mode } })
+  const po1 = { employeeId: 'emp-1', employee: { name: '测试员工' } }
+  const offer = { acceptance: { gatewayUrl: 'http://127.0.0.1:9/gateway', participantToken: 'tok-1' } }
+
+  // 兼容模式：未签名（verified:false）允许安装，但不标可信，且验证轨迹完整
+  probe.cfg = freshCfg('compatibility')
+  probe.verifyRemoteCard = async () => ({ ok: true, verified: false, warning: 'Agent Card 未签名（旧版本）' })
+  assert((await probe.installHiredEmployee(po1, offer)) === true, '兼容模式允许安装未验证员工')
+  const provCompat = probe.cfg.providers[0]
+  assert(provCompat.verified === false && provCompat.verifyMode === 'compatibility' && /未签名/.test(provCompat.verifyWarning || '') && typeof provCompat.verifiedAt === 'number', '验证轨迹随 provider 持久化（模式/结果/原因/时间）')
+  assert(provCompat.enabled === true && !provCompat.trustDisabled, '兼容模式安装后启用且不标可信')
+
+  // 严格模式：未签名拒绝安装，不静默降级
+  probe.cfg = freshCfg('strict')
+  assert((await probe.installHiredEmployee(po1, offer)) === false && probe.cfg.providers.length === 0, '严格模式拒绝安装未验证员工（不静默降级）')
+
+  // 验证失败（篡改/签名无效）：两种模式都拒绝
+  probe.cfg = freshCfg('compatibility')
+  probe.verifyRemoteCard = async () => ({ ok: false, reason: '签名校验失败（卡片被篡改）' })
+  assert((await probe.installHiredEmployee(po1, offer)) === false && probe.cfg.providers.length === 0, '验证失败在兼容模式同样拒绝安装')
+
+  // 严格模式 + 有效签名：可信安装
+  probe.cfg = freshCfg('strict')
+  probe.verifyRemoteCard = async () => ({ ok: true, verified: true, nodeId: 'nd_' + 'a'.repeat(24) })
+  assert((await probe.installHiredEmployee(po1, offer)) === true, '严格模式安装已验证员工')
+  const provStrict = probe.cfg.providers[0]
+  assert(provStrict.verified === true && provStrict.verifyMode === 'strict' && provStrict.nodeId === 'nd_' + 'a'.repeat(24), '可信安装记录验证轨迹')
+
+  // 模式切换：compatibility → strict 停用存量未验证接入；切回不自动恢复
+  probe.verifyRemoteCard = async () => ({ ok: true, verified: false, warning: '未签名' })
+  probe.cfg.trust.mode = 'compatibility'
+  await probe.installHiredEmployee({ employeeId: 'emp-2', employee: { name: '老员工' } }, offer)
+  probe.cfg.trust.mode = 'strict'
+  const disabled = probe.enforceTrustMode()
+  const stale = probe.cfg.providers.find((p) => p.id === 'hall-emp-2')
+  assert(disabled.length === 1 && stale.enabled === false && stale.trustDisabled === true, '切到严格模式停用存量未验证接入')
+  assert(probe.cfg.providers.find((p) => p.id === 'hall-emp-1').enabled === true, '已验证接入不受模式收紧影响')
+  probe.cfg.trust.mode = 'compatibility'
+  assert(probe.enforceTrustMode().length === 0 && stale.enabled === false, '切回兼容模式不自动恢复（人工决定）')
+
+  // providerReady 严格门禁：同样配置下，strict 让未验证 a2a 不就绪
+  probe.providers = { a2a: { ready: () => true } }
+  stale.enabled = true
+  probe.cfg.trust.mode = 'compatibility'
+  assert(probe.providerReady(null, stale) === true, '兼容模式未验证接入可就绪')
+  probe.cfg.trust.mode = 'strict'
+  assert(probe.providerReady(null, stale) === false, '严格模式未验证接入不就绪（start 会报未配好）')
+  assert(probe.providerReady(null, probe.cfg.providers.find((p) => p.id === 'hall-emp-1')) === true, '严格模式已验证接入正常就绪')
+
+  // API 通道：trust.mode 经 /api/config 保存并在 state 中可见
+  const trustRes = JSON.parse((await call('POST', '/ai-roundtable/api/config', { trust: { mode: 'strict' } })).text())
+  assert(trustRes.ok, 'POST /api/config 接受 trust.mode')
+  const trustState = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+  assert(trustState.trust?.mode === 'strict', 'state 暴露当前验证模式')
+  await call('POST', '/ai-roundtable/api/config', { trust: { mode: 'compatibility' } })
 }
 
 dispose()
