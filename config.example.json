@@ -68,5 +68,7 @@
       "color": "#39d3c3",
       "enabled": true
     }
-  ]
+  ],
+  "workflow": "council",
+  "contextBudget": 12000
 }

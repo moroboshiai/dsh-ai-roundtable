@@ -185,10 +185,13 @@
         <label class="f">话题</label>
         <textarea id="topic" class="ta" placeholder="想让这几位 AI 讨论什么？"></textarea>
         <div class="row2">
-          <div><label class="f">轮数</label><input id="rounds" type="number" min="1" max="8" value="2"></div>
-          <div><label class="f">单条上限 tokens</label><input id="maxTokens" type="number" min="200" max="8000" step="100" value="1200"></div>
+          <div><label class="f">辩论轮数</label><input id="rounds" type="number" min="1" max="8" value="2"></div>
+          <div><label class="f">单条输出上限 tokens</label><input id="maxTokens" type="number" min="200" max="8000" step="100" value="1200"></div>
         </div>
-        <label class="f">参与者（按顺序轮流发言）</label>
+        <label class="f">研讨流程</label>
+        <select id="workflow"><option value="council">AI 共识流程（提案 → 质疑 → 辩论 → 综合 → 共识）</option><option value="roundtable">传统自由讨论（轮流发言）</option></select>
+        <label class="f">单次上下文预算（字符）</label><input id="contextBudget" type="number" min="2000" max="50000" step="1000" value="12000">
+        <label class="f">参与者</label>
         <div id="participantList"></div>
         <div class="tip">点「开始研讨」会清空旧记录重新开始；中途可用下方输入框插话。</div>
       </div>
@@ -215,6 +218,8 @@
         <div class="kv"><span>状态</span><b id="kvStatus">空闲</b></div>
         <div class="kv"><span>轮次</span><b id="kvRound">—</b></div>
         <div class="kv"><span>消息数</span><b id="kvMsgs">0</b></div>
+        <div class="kv"><span>Token 估算（输入 / 输出）</span><b id="kvTokenUsage">0 / 0</b></div>
+        <div class="kv"><span>接口实际用量（输入 / 输出）</span><b id="kvTokenActual">—</b></div>
         <div class="kv"><span>最近活动</span><b id="kvLast">—</b></div>
         <div class="kv"><span>DSH 模型服务</span><b id="kvLlm">—</b></div>
       </div>
@@ -230,7 +235,7 @@
 <script>
 const $ = (s, r = document) => r.querySelector(s);
 const api = p => p.replace(/^\//, '');
-const state = { messages: [], status: 'idle', round: 0, total_rounds: 2, topic: '', participants: [], providers: [], llmAvailable: false };
+const state = { messages: [], status: 'idle', round: 0, total_rounds: 2, topic: '', participants: [], providers: [], llmAvailable: false, workflow: 'council', metrics: {} };
 let draft = { providers: [], participants: [] };
 let dshCatalog = { providers: [], models: {}, current: null };
 
@@ -257,13 +262,17 @@ function who(m) {
   return { name: m.name || (p && p.name) || m.speaker, color: m.color || (p && p.color) || '#7c8cff' };
 }
 
+function stageName(stage) {
+  return ({ proposal: '独立提案', critique: '交叉质疑', moderator: '主持人计划', moderator_update: '主持人复核', debate: '集中辩论', synthesis: '方案综合', consensus: '共识确认', roundtable: '自由讨论' })[stage] || stage || '';
+}
+
 function bubbleHTML(m) {
   const w = who(m);
   const initials = (w.name || '?').slice(0, 1).toUpperCase();
   return `<div class="msg" data-spk="${m.speaker}">
     <div class="avatar" style="background:${w.color};box-shadow:0 4px 16px ${w.color}55">${esc(initials)}</div>
     <div class="msg-body">
-      <div class="msg-head"><span class="who" style="color:${w.color}">${esc(w.name)}</span>${m.model ? `<span class="model">${esc(m.model)}</span>` : ''}</div>
+      <div class="msg-head"><span class="who" style="color:${w.color}">${esc(w.name)}</span>${m.stage ? `<span class="model">${esc(stageName(m.stage))}</span>` : ''}${m.model ? `<span class="model">${esc(m.model)}</span>` : ''}</div>
       <div class="bubble ${m.speaker === 'human' ? 'human' : ''}" style="border-left:2px solid ${w.color}"><div class="md"></div></div>
       <div class="extras"></div>
     </div>
@@ -290,7 +299,7 @@ function renderAll() {
 
 function emptyHTML() {
   return `<div class="empty"><div class="big">⌬</div>
-    <p>填好右侧话题，点「开始研讨」。所有启用的参与者会按顺序轮流发言，彼此都能看到对方说过的话。</p>
+    <p>填好右侧话题，选择研讨流程后开始。共识流程会先独立提案，再交叉质疑、集中辩论、综合方案并确认共识。</p>
     <p class="hint">第一次用？先去「接入与角色」把 DSH 模型 / Kimi / 豆包 / Cursor 配好</p></div>`;
 }
 
@@ -324,10 +333,12 @@ function setStatus(st, round) {
   $('#stTxt').textContent = map[st] || st;
   $('#stDot').className = 'dot ' + (st === 'running' ? 'warn live' : st === 'done' ? 'ok' : st === 'error' ? 'err' : '');
   $('#kvStatus').textContent = map[st] || st;
-  $('#kvRound').textContent = st === 'idle' ? '—' : `第 ${state.round} / ${state.total_rounds} 轮`;
+  $('#kvRound').textContent = st === 'idle' ? '—' : (state.stage || `第 ${state.round} / ${state.total_rounds} 轮`);
   $('#roundChip').style.display = ['running', 'done', 'stopped'].includes(st) ? '' : 'none';
   $('#roundNow').textContent = state.round;
   $('#roundTotal').textContent = state.total_rounds;
+  $('#workflow').disabled = st === 'running';
+  $('#contextBudget').disabled = st === 'running';
   $('#btnStart').style.display = st === 'running' ? 'none' : '';
   $('#btnStop').style.display = st === 'running' ? '' : 'none';
   $('#btnStart').innerHTML = `<span class="icon">▶</span>` + (['stopped', 'done'].includes(st) ? '重新开始' : '开始研讨');
@@ -337,6 +348,9 @@ function setStatus(st, round) {
 function refreshCounts() {
   const n = state.messages.length;
   $('#kvMsgs').textContent = n;
+  const met = state.metrics || {};
+  $('#kvTokenUsage').textContent = `${met.estimatedInputTokens || 0} / ${met.estimatedOutputTokens || 0}`;
+  $('#kvTokenActual').textContent = (met.actualInputTokens || met.actualOutputTokens) ? `${met.actualInputTokens || 0} / ${met.actualOutputTokens || 0}` : '接口未提供';
   $('#msgCount').textContent = n ? n + ' 条发言' : '';
   const last = state.messages[n - 1];
   if (last) $('#kvLast').textContent = who(last).name + ' · ' + new Date((last.ts || Date.now() / 1000) * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
@@ -534,6 +548,8 @@ async function saveConfig(silent = false) {
     topic: $('#topic').value,
     rounds: parseInt($('#rounds').value) || state.total_rounds,
     maxTokens: parseInt($('#maxTokens').value) || 1200,
+    workflow: $('#workflow').value || 'council',
+    contextBudget: parseInt($('#contextBudget').value) || 12000,
     providers: draft.providers.map(p => ({
       id: p.id, label: p.label, enabled: p.enabled, baseUrl: p.baseUrl, model: p.model,
       provider: p.provider, cmd: p.cmd, workspace: p.workspace, mode: p.mode,
@@ -556,6 +572,8 @@ function onState(s) {
   $('#topic').value = s.topic || '';
   $('#rounds').value = s.total_rounds || 2;
   $('#maxTokens').value = s.maxTokens || 1200;
+  $('#workflow').value = s.workflow || 'council';
+  $('#contextBudget').value = s.contextBudget || 12000;
   $('#topicLabel').textContent = s.topic || '';
   $('#kvLlm').innerHTML = s.llmAvailable ? '<span class="badge ok">可用</span>' : '<span class="badge err">不可用</span>';
   $('#subTitle').textContent = '同一份上下文里的多参与者研讨 · ' + (s.participants || []).filter(p => p.enabled).length + ' 位参与者';
@@ -571,7 +589,8 @@ function onState(s) {
 function connect() {
   const es = new EventSource(api('api/events'));
   es.addEventListener('state', e => onState(JSON.parse(e.data)));
-  es.addEventListener('status', e => { const d = JSON.parse(e.data); setStatus(d.status, d.round); });
+  es.addEventListener('status', e => { const d = JSON.parse(e.data); if (d.stage) state.stage = d.stage; setStatus(d.status, d.round); });
+  es.addEventListener('metrics', e => { state.metrics = JSON.parse(e.data); refreshCounts(); });
   es.addEventListener('msg_start', e => {
     const d = JSON.parse(e.data);
     const p = state.participants.find(x => x.id === d.speaker);
@@ -637,9 +656,10 @@ document.querySelectorAll('.tab').forEach(t => {
 $('#btnStart').onclick = async () => {
   const topic = $('#topic').value.trim();
   if (!topic) { toast('请先填写话题'); $('#topic').focus(); return; }
-  const r = await post('api/start', { topic, rounds: parseInt($('#rounds').value) || 2 });
+  const r = await post('api/start', { topic, rounds: parseInt($('#rounds').value) || 2, workflow: $('#workflow').value, contextBudget: parseInt($('#contextBudget').value) || 12000 });
   if (!r.ok) { toast('启动失败：' + r.message); return; }
   state.messages = []; $('#transcript').innerHTML = emptyHTML(); refreshCounts();
+  state.stage = state.workflow === 'roundtable' ? '自由讨论' : '独立提案';
   setStatus('running', 1);
 };
 $('#btnStop').onclick = () => post('api/stop');
