@@ -55,6 +55,8 @@ node hall/server.mjs 50070
 
 **没有公网地址？用反向隧道**（RFC-002 阶段 D）：把 `gateway.tunnel` 设为 `true`（`publicUrl` 留空），节点会主动出站连大厅的 WebSocket relay（`/tunnel/connect`，employeeId+secret 鉴权），员工地址自动登记为大厅的 `/tunnel/<employeeId>` relay 端点。雇佣方完全无感知——relay 地址就是普通网关地址；NAT/防火墙后的笔记本也能被雇佣。隧道断线自动重连（1s→30s 退避），relay 首字节超时 60s，SSE 流式正常透传。注意：relay 明文转发任务内容，属于明示的信任假设（任务里本就不含模型凭据，D4）。
 
+**并发治理**：relay 下来的每个请求都可能触发一次本机模型调用，节点侧默认同时执行 4 个、最多排队 32 个、排队 30 秒超时（可用 `gateway.tunnelMaxInflight` / `tunnelMaxQueue` / `tunnelQueueTimeoutMs` 调整）；超限请求立即以 503 快速失败，不会在节点上静默积压。大厅 relay 侧每条隧道最多 64 个待响应请求，超出返回 429。断线时排队项直接丢弃（relay 会对未响应请求兜底 502），执行中的任务自然收尾。
+
 **雇佣方**：面板右侧「**员工大厅**」页签里选人 → 「发起雇佣」（填角色槽位 / 任务范围 / 配额）→ 在下方「我的雇佣要约」看状态；也可走 API：`GET /ai-roundtable/api/hall/employees` 选人，`POST /ai-roundtable/api/hall/hire` 发要约（`{ employeeId, slotRole, maxTasks }`）。对方接单后，远程员工会**自动安装**为 `kind=a2a` 的 provider 和 participant，直接出现在你的圆桌里。
 
 验收反馈（写回履历）：插件侧 `POST /ai-roundtable/api/hall/feedback`（`{ accepted, rating, comment }`，默认覆盖全部已安装要约），或直连大厅接口 `POST /offers/:id/feedback`（凭要约的 offerSecret）。

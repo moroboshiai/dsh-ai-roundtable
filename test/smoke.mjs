@@ -833,6 +833,124 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
   await call('POST', '/ai-roundtable/api/config', { trust: { mode: 'compatibility' } })
 }
 
+// 阶段 6：隧道并发治理（REVIEW-v1 P1-4）
+{
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const waitFor = async (fn, ms = 3000) => {
+    for (let i = 0; i < ms / 50; i++) {
+      if (fn()) return true
+      await sleep(50)
+    }
+    return false
+  }
+  const wsm = await import(new URL(`../hall/ws.mjs?v=${Date.now()}`, import.meta.url).href)
+  const tcm = await import(new URL(`../lib/tunnel-client.js?v=${Date.now()}`, import.meta.url).href)
+
+  // 迷你 relay：upgrade 后保存连接，按 id 收集节点回包
+  const replies = new Map()
+  let relayConn = null
+  const mini = createServer((req, res) => {
+    res.writeHead(404)
+    res.end()
+  })
+  mini.on('upgrade', (req, socket) => {
+    relayConn = wsm.acceptWebSocket(req, socket)
+    relayConn?.on('message', (text) => {
+      try {
+        const m = JSON.parse(text)
+        if (m && m.id) {
+          if (!replies.has(m.id)) replies.set(m.id, [])
+          replies.get(m.id).push(m)
+        }
+      } catch {
+        /* ignore */
+      }
+    })
+  })
+  await new Promise((r) => mini.listen(0, '127.0.0.1', r))
+  const miniPort = mini.address().port
+
+  // 可控 handler：记录并发峰值，每个请求等人工放行
+  let running = 0
+  let maxSeen = 0
+  let started = 0
+  const gates = new Map()
+  const handler = (req, res) => {
+    started++
+    running++
+    maxSeen = Math.max(maxSeen, running)
+    return new Promise((resolve) => {
+      gates.set(req.url, () => {
+        running--
+        res.writeHead(200, { 'content-type': 'text/plain' })
+        res.end('ok')
+        resolve()
+      })
+    })
+  }
+  const client = tcm.startTunnelClient({
+    url: `ws://127.0.0.1:${miniPort}/tunnel/connect`,
+    handler,
+    onState: () => {},
+    maxInflight: 2,
+    maxQueue: 1,
+    queueTimeoutMs: 400,
+  })
+  assert(await waitFor(() => relayConn), '隧道客户端连上迷你 relay')
+  const sendReq = (id) => relayConn.sendJson({ type: 'req', id, method: 'POST', path: `/ai-roundtable/gateway/a2a?n=${id}`, headers: {}, body: '' })
+  const statusOf = (id) => (replies.get(id) || []).find((m) => m.type === 'res-start')?.status
+  const bodyOf = (id) => {
+    const end = (replies.get(id) || []).find((m) => m.type === 'res-end')
+    return end?.data ? Buffer.from(end.data, 'base64').toString('utf8') : ''
+  }
+
+  sendReq('r1')
+  sendReq('r2')
+  assert(await waitFor(() => started === 2), '两个请求并发执行')
+  sendReq('r3') // 进入队列（maxQueue=1）
+  sendReq('r4') // 队列已满 → 立即背压
+  assert(await waitFor(() => statusOf('r4') === 503 && bodyOf('r4').includes('队列已满')), '队列已满立即 503 快速失败（不挂起）')
+  assert(started === 2 && maxSeen === 2, '并发上限生效：第 3、4 个请求没有开始执行')
+  assert(await waitFor(() => statusOf('r3') === 503 && bodyOf('r3').includes('排队超时'), 1500), '排队超时同样 503 快速失败')
+
+  gates.get('/ai-roundtable/gateway/a2a?n=r1')()
+  assert(await waitFor(() => statusOf('r1') === 200), '放行后正常交付响应')
+  sendReq('r5')
+  assert(await waitFor(() => started === 3), '执行位释放后新请求立即可跑')
+  sendReq('r6') // 排队中
+  client.stop() // 关闭清理：排队项丢弃、不再派发
+  gates.get('/ai-roundtable/gateway/a2a?n=r2')()
+  gates.get('/ai-roundtable/gateway/a2a?n=r5')()
+  await sleep(200)
+  assert(started === 3, 'stop 清空排队：r6 从未执行')
+  mini.close()
+
+  // relay 侧待响应上限（真实大厅 + 哑节点）
+  const hallCapMod = await import(new URL(`../hall/server.mjs?v=${Date.now()}`, import.meta.url).href)
+  const cap = await hallCapMod.startHall({ port: 0, dataFile: join(STATE, 'hall-cap.json'), tunnelMaxPending: 2 })
+  const capUrl = `http://127.0.0.1:${cap.port}`
+  const pub = await (await fetch(`${capUrl}/employees`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'emp-cap', name: '容量测试', gatewayUrl: 'http://x' }) })).json()
+  assert(pub.ok && pub.secret, '容量测试员工已上架')
+  const wsCap = new WebSocket(`${capUrl.replace('http', 'ws')}/tunnel/connect?employeeId=emp-cap&secret=${encodeURIComponent(pub.secret)}`)
+  await new Promise((res2, rej) => {
+    wsCap.onopen = res2
+    wsCap.onerror = rej
+  })
+  assert(await waitFor(() => cap.tunnels.has('emp-cap')), '哑节点隧道已登记')
+  const mk = () => fetch(`${capUrl}/tunnel/emp-cap/a2a`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  const p1 = mk()
+  const p2 = mk()
+  assert(await waitFor(() => cap.tunnels.get('emp-cap')?.pending.size === 2), '两个请求挂起在 relay')
+  const r3 = await (await mk()).status
+  const r4 = await (await mk()).status
+  assert(r3 === 429 && r4 === 429, 'relay 待响应超限返回 429 快速失败（不静默积压）')
+  wsCap.close()
+  const r1s = (await p1).status
+  const r2s = (await p2).status
+  assert(r1s === 502 && r2s === 502, '隧道断开时挂起请求兜底 502（不悬挂）')
+  cap.server.close()
+}
+
 dispose()
 assert(routes.length === 0, 'dispose 后路由被清理')
 assert(tools.length === 0, 'dispose 后工具被清理')

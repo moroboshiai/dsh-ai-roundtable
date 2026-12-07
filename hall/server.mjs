@@ -91,7 +91,7 @@ function publicEmployee(e) {
   }
 }
 
-export async function startHall({ port = 50070, host = '127.0.0.1', dataFile } = {}) {
+export async function startHall({ port = 50070, host = '127.0.0.1', dataFile, tunnelMaxPending = 64 } = {}) {
   dataFile = dataFile || join(process.cwd(), 'hall-data.json')
   let data = { employees: {}, offers: {} }
   try {
@@ -285,6 +285,8 @@ export async function startHall({ port = 50070, host = '127.0.0.1', dataFile } =
   function relayRequest(employeeId, sub, url, req, res) {
     const tun = tunnels.get(employeeId)
     if (!tun) return json(res, 503, { ok: false, message: '该员工的节点隧道未连接（提供方离线或尚未建立反向隧道）' })
+    // 背压（REVIEW-v1 P1-4）：每条隧道的待响应请求有界，超限快速失败，不静默积压
+    if (tun.pending.size >= tunnelMaxPending) return json(res, 429, { ok: false, message: `该员工的隧道待响应请求已达上限（${tunnelMaxPending}），请稍后重试` })
     return (async () => {
       const raw = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' ? await readRawBody(req) : Buffer.alloc(0)
       const id = `r-${randomBytes(8).toString('hex')}`

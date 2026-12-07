@@ -91,6 +91,9 @@
     "acceptPolicy": "auto",
     "publicUrl": "http://<your-host>:50066/ai-roundtable/gateway",
     "tunnel": false,
+    "tunnelMaxInflight": 4,
+    "tunnelMaxQueue": 32,
+    "tunnelQueueTimeoutMs": 30000,
     "tokens": [
       { "id": "hire-001", "token": "<generate-a-long-random-token>", "scope": "discuss", "quota": { "maxTasks": 50 } }
     ]
