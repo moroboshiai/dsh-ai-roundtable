@@ -152,10 +152,12 @@ RFC-001 的 gateway 是被动 HTTP 服务，要求提供方有公网地址（`ga
 - ✅ 验收达成：大厅宕机 → 反馈排队 → 大厅恢复 → 履历正确补登；引擎重启后要约状态完整恢复（冒烟覆盖）。
 - ⏳ Trust Cache 与 known-nodes 维持两个文件未合并（职责不同：要约状态 vs 身份指纹，合并收益低）；手工添加的 a2a provider 仍不强制验签。
 
-### 阶段 D：反向隧道（v1.0.0，工作量最大）
+### 阶段 D：反向隧道 ✅（已完成，v1.0.0）
 
-- 大厅增加 WebSocket relay；节点侧隧道客户端（重连、多路复用）；Agent Card endpoint 透明切换。
-- 验收：NAT 后的笔记本（无公网 IP）作为提供方完成一次真实雇佣 + devteam 任务。
+- ✅ 大厅 WebSocket relay（零依赖 RFC 6455 服务端子集，`hall/ws.mjs`）；`/tunnel/connect` 鉴权接入（employeeId+secret），`/tunnel/<employeeId>/*` HTTP → WS 多路复用转发，SSE 流式透传，首字节超时 60s，未连接 503、断连 502。
+- ✅ 节点侧隧道客户端（`lib/tunnel-client.js`）：纯出站连接、指数退避重连（1s→30s）、请求直调本地网关路由（零监听端口）。
+- ✅ Agent Card 地址透明切换：`gateway.tunnel: true` 时上架/回执的 gatewayUrl 自动为 relay 地址，雇佣方零改动，签名卡验签经隧道照常。
+- ✅ 验收达成（单机冒烟）：隧道模式上架 → 雇佣 → 验签 → SSE 全链路交付 → 断线自动重连后续用。真实 NAT 跨机场景并入跨机实测清单待验。
 
 每阶段独立可交付、独立可回退；顺序有意如此——身份是后三者的地基，隧道最贵所以最后。
 

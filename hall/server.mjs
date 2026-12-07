@@ -22,6 +22,7 @@ import { promises as fs } from 'node:fs'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { acceptWebSocket } from './ws.mjs'
 
 const VERSION = '0.1.0'
 
@@ -51,6 +52,25 @@ function readBody(req) {
         reject(err)
       }
     })
+    req.on('error', reject)
+  })
+}
+
+/** 读原始字节（隧道 relay 转发用，不解析 JSON）。上限 8MB。 */
+function readRawBody(req, limit = 8 * 1024 * 1024) {
+  return new Promise((resolvePromise, reject) => {
+    const chunks = []
+    let size = 0
+    req.on('data', (c) => {
+      size += c.length
+      if (size > limit) {
+        reject(new Error('body too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(c)
+    })
+    req.on('end', () => resolvePromise(Buffer.concat(chunks)))
     req.on('error', reject)
   })
 }
@@ -233,13 +253,72 @@ export async function startHall({ port = 50070, host = '127.0.0.1', dataFile } =
     return json(res, 200, { ok: true })
   }
 
+  /* ---- 反向隧道 relay（RFC-002 阶段 D） ----
+   * NAT/防火墙后的节点主动出站连 /tunnel/connect（WebSocket，employeeId+secret 鉴权），
+   * 大厅把 /tunnel/<employeeId>/* 的 HTTP 请求封装成 WS 消息推给节点，节点本地处理后流式回传。
+   * 多路复用：一条 WS 上并发多个请求，用 id 关联。relay 只做转发，不解析任务内容（D10：明文 relay 是明示的信任假设）。 */
+
+  const tunnels = new Map() // employeeId → { conn, pending: Map<reqId, {res, timer}>, lastPong }
+
+  function relayMessage(tun, msg) {
+    const p = tun.pending.get(msg.id)
+    if (!p) return
+    if (msg.type === 'res-start') {
+      if (p.timer) {
+        clearTimeout(p.timer)
+        p.timer = null
+      }
+      const headers = msg.headers && typeof msg.headers === 'object' ? msg.headers : {}
+      delete headers['transfer-encoding'] // 分块编码由本端重新组织
+      delete headers.connection
+      p.res.writeHead(Number(msg.status) || 200, headers)
+    } else if (msg.type === 'res-chunk') {
+      if (msg.data) p.res.write(Buffer.from(String(msg.data), 'base64'))
+    } else if (msg.type === 'res-end') {
+      tun.pending.delete(msg.id)
+      if (p.timer) clearTimeout(p.timer)
+      if (msg.data) p.res.write(Buffer.from(String(msg.data), 'base64'))
+      p.res.end()
+    }
+  }
+
+  function relayRequest(employeeId, sub, url, req, res) {
+    const tun = tunnels.get(employeeId)
+    if (!tun) return json(res, 503, { ok: false, message: '该员工的节点隧道未连接（提供方离线或尚未建立反向隧道）' })
+    return (async () => {
+      const raw = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' ? await readRawBody(req) : Buffer.alloc(0)
+      const id = `r-${randomBytes(8).toString('hex')}`
+      // 首字节超时 60s；进入流式后不设总超时（SSE 任务可能分钟级），隧道断开由 close 兜底
+      const timer = setTimeout(() => {
+        if (tun.pending.delete(id)) json(res, 504, { ok: false, message: '隧道对端响应超时' })
+      }, 60000)
+      tun.pending.set(id, { res, timer })
+      // /tunnel/<empId>/x/y → 节点侧的 /ai-roundtable/gateway/x/y
+      const target = `/ai-roundtable/gateway${sub === '/' ? '' : sub}${url.search || ''}`
+      tun.conn.sendJson({
+        type: 'req',
+        id,
+        method: req.method,
+        path: target,
+        headers: {
+          'content-type': String(req.headers['content-type'] || ''),
+          authorization: String(req.headers.authorization || ''),
+          accept: String(req.headers.accept || ''),
+        },
+        body: raw.length ? raw.toString('base64') : '',
+      })
+    })().catch((err) => json(res, 500, { ok: false, message: String(err?.message || err) }))
+  }
+
   /* ---- 路由 ---- */
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost')
     const path = url.pathname.replace(/\/+$/, '') || '/'
     try {
-      if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true, version: VERSION, employees: Object.keys(data.employees).length, offers: Object.keys(data.offers).length })
+      if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true, version: VERSION, employees: Object.keys(data.employees).length, offers: Object.keys(data.offers).length, tunnels: tunnels.size })
+      const tunMatch = url.pathname.match(/^\/tunnel\/([\w-]+)(\/.*)?$/)
+      if (tunMatch) return relayRequest(tunMatch[1], tunMatch[2] || '/', url, req, res)
       if (req.method === 'POST' && path === '/employees') return publish(await readBody(req), res)
       if (req.method === 'GET' && path === '/employees') return list(url, res)
       const empMatch = path.match(/^\/employees\/([\w-]+)$/)
@@ -259,7 +338,67 @@ export async function startHall({ port = 50070, host = '127.0.0.1', dataFile } =
   })
 
   await new Promise((r) => server.listen(port, host, r))
-  return { server, port: server.address().port, host, dataFile }
+
+  /* ---- 隧道接入：WebSocket upgrade ---- */
+  server.on('upgrade', (req, socket) => {
+    try {
+      const url = new URL(req.url || '/', 'http://localhost')
+      if (url.pathname.replace(/\/+$/, '') !== '/tunnel/connect') return socket.destroy()
+      const employeeId = url.searchParams.get('employeeId') || ''
+      const e = data.employees[employeeId]
+      if (!e || !secretMatches(url.searchParams.get('secret'), e.secret)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+        return socket.destroy()
+      }
+      const conn = acceptWebSocket(req, socket)
+      if (!conn) return
+      const old = tunnels.get(employeeId)
+      if (old) old.conn.close() // 同一员工新连接顶掉旧连接（重连场景）
+      const tun = { conn, pending: new Map(), lastPong: Date.now() }
+      tunnels.set(employeeId, tun)
+      conn.on('message', (text) => {
+        let msg
+        try {
+          msg = JSON.parse(text)
+        } catch {
+          return
+        }
+        relayMessage(tun, msg)
+      })
+      conn.on('pong', () => {
+        tun.lastPong = Date.now()
+      })
+      conn.on('close', () => {
+        if (tunnels.get(employeeId) === tun) tunnels.delete(employeeId)
+        for (const [id, p] of tun.pending) {
+          if (p.timer) clearTimeout(p.timer)
+          try {
+            json(p.res, 502, { ok: false, message: '节点隧道中断' })
+          } catch {
+            /* ignore */
+          }
+          tun.pending.delete(id)
+        }
+      })
+      console.log(`[hall] 员工 ${employeeId} 的反向隧道已建立（共 ${tunnels.size} 条）`)
+    } catch {
+      socket.destroy()
+    }
+  })
+
+  // 心跳：25s 一次 ping，75s 无 pong 判定死亡并断开（节点侧会自动重连）
+  const pingTimer = setInterval(() => {
+    for (const tun of tunnels.values()) {
+      if (Date.now() - tun.lastPong > 75000) {
+        tun.conn.close()
+      } else {
+        tun.conn.ping()
+      }
+    }
+  }, 25000)
+  server.on('close', () => clearInterval(pingTimer))
+
+  return { server, port: server.address().port, host, dataFile, tunnels }
 }
 
 // CLI：node hall/server.mjs [port] [dataFile]

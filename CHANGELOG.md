@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0（RFC-002 阶段 D：反向隧道——NAT 节点一等公民）
+
+- **大厅 WebSocket relay（`hall/server.mjs` + 新 `hall/ws.mjs`）**：零依赖 RFC 6455 服务端子集（握手 / mask 解码 / 分片与 TCP 分段重组 / ping-pong 心跳 25s、75s 无 pong 踢线）。节点用 `employeeId + secret` 在 `/tunnel/connect` 建立 WS；大厅把 `/tunnel/<employeeId>/*` 的 HTTP 请求封装成 WS 消息推给节点，响应（含 SSE 流式增量）分块回传，单连接多路复用（请求 id 关联），首字节超时 60s，隧道断开时挂起请求立即 502，未连接时 503。
+- **节点侧隧道客户端（`lib/tunnel-client.js`）**：纯出站连接（Node 自带 WebSocket），指数退避自动重连（1s→30s）；收到请求后**直接调用本地网关路由处理器**（不开任何监听端口），响应流式回传。
+- **地址透明切换（`gateway.tunnel: true`）**：上架与接单回执的 `gatewayUrl` 自动用大厅 relay 地址，`publicUrl` 可留空；雇佣方侧零改动——relay 地址就是普通 baseUrl，签名卡验证（TOFU）经隧道照常工作。
+- 大厅页签显示隧道状态（已连接/连接中）与生效网关地址；`/health` 带隧道计数。
+- 冒烟测试新增 10 项断言（累计 113 项）：relay 地址上架、隧道建立、未连接 503、雇佣全链路（验签经隧道）、SSE 流式经隧道交付、断线自动重连后雇佣方无感知续用。
+- 信任假设不变（RFC-002 D10）：relay 明文转发任务内容；任务不含模型凭据（D4），e2e 加密留扩展。
+
 ## 0.9.0（RFC-002 阶段 B + C：权限对象 / 人工接单 / Trust Cache）
 
 - **任务包权限对象（B1）**：`tasks/send` 支持 `params.permissions`（`allowedActions` / `dataScope`）；`allowedActions` 超出雇佣 token 的 scope 时网关硬拒绝（-32003），未知 `dataScope` 同样拒绝；通过的任务把 permissions 写入 metadata 审计。缺省不带 permissions 的旧客户端行为完全不变。

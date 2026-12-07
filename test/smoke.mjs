@@ -561,6 +561,101 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
   }
 }
 
+// RFC-002 阶段 D：反向隧道（NAT 节点经大厅 relay 被雇佣，全链路零公网地址）
+{
+  const { startHall } = await import(new URL('../hall/server.mjs', import.meta.url).href)
+  const hall4 = await startHall({ port: 0, dataFile: join(STATE, 'hall-data.json') })
+  try {
+    const hall4Url = `http://127.0.0.1:${hall4.port}`
+    // 隧道模式：不配 publicUrl，节点出站连大厅 relay
+    await call('POST', '/ai-roundtable/api/config', {
+      hall: { url: hall4Url, publish: true, pollMs: 300 },
+      gateway: { enabled: true, tunnel: true, publicUrl: '', acceptPolicy: 'auto' },
+    })
+    let emp4 = null
+    for (let i = 0; i < 40; i++) {
+      const l = await (await fetch(`${hall4Url}/employees`)).json()
+      emp4 = l.find((e) => e.name === '桩员工' && String(e.gatewayUrl || '').includes('/tunnel/'))
+      if (emp4) break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert(emp4 && emp4.gatewayUrl.startsWith(hall4Url), '隧道模式上架的 gatewayUrl 是大厅 relay 地址（无需公网 publicUrl）')
+    let snap = null
+    for (let i = 0; i < 40; i++) {
+      snap = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+      if (snap.hall?.tunnel === 'connected') break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert(snap.hall.tunnel === 'connected' && snap.hall.gatewayUrl.includes('/tunnel/'), '节点侧反向隧道已建立（纯出站连接）')
+
+    // 未知员工走 relay → 503
+    const noTun = await fetch(`${hall4Url}/tunnel/emp-nonexistent/a2a`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    assert(noTun.status === 503, '隧道未连接时 relay 返回 503（而非超时挂死）')
+
+    // 雇佣全链路：要约 → auto 接单 → 回执 relay 地址 → 安装（签名卡经隧道验签）
+    const hired4 = JSON.parse((await call('POST', '/ai-roundtable/api/hall/hire', { employeeId: emp4.id, slotRole: '隧道测试', maxTasks: 3 })).text())
+    assert(hired4.ok, '隧道模式下发起雇佣要约')
+    let installed4 = null
+    for (let i = 0; i < 60; i++) {
+      const s = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+      installed4 = s.providers.find((p) => p.kind === 'a2a' && String(p.baseUrl || '').includes('/tunnel/'))
+      if (installed4) break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert(installed4 && installed4.ready === true, '远程员工经隧道地址自动安装')
+    assert(installed4.verified === true && /^nd_/.test(installed4.nodeId || ''), '签名卡经隧道 relay 拉取并验签通过')
+
+    // 经 relay 派任务：adapter → 大厅 relay → WS 隧道 → 节点本地网关 → 模型（SSE 流式）
+    const cache4 = JSON.parse(await fs.readFile(join(STATE, 'trust-cache.json'), 'utf8'))
+    const po4 = cache4.offers.filter((o) => o.status === 'installed').at(-1)
+    const acc4 = await (await fetch(`${hall4Url}/offers/${po4.id}?secret=${encodeURIComponent(po4.offerSecret)}`)).json()
+    assert(acc4.acceptance?.participantToken && acc4.acceptance.gatewayUrl.includes('/tunnel/'), '接单回执携带 relay 地址与雇佣 token')
+    {
+      const a2a = await import(new URL('../lib/provider-a2a.js?v=' + Date.now(), import.meta.url).href)
+      const env = {
+        combinedSignal(outer, ms, msg) {
+          const ctrl = new AbortController()
+          if (outer) outer.addEventListener('abort', () => ctrl.abort(), { once: true })
+          const t = ms ? setTimeout(() => ctrl.abort(new Error(msg || 'timeout')), ms) : null
+          return { signal: ctrl.signal, clear: () => clearTimeout(t) }
+        },
+      }
+      const prov4 = { id: 't4', kind: 'a2a', label: '隧道员工', baseUrl: acc4.acceptance.gatewayUrl, apiKey: acc4.acceptance.participantToken }
+      let deltas = 0
+      const out4 = await a2a.dispatch(env, { id: 't4', name: '隧道员工', providerId: 't4' }, prov4, '经隧道分析这个议题', {
+        onDelta: () => deltas++,
+        onNote: () => {},
+        onThinking: () => {},
+        onUsage: () => {},
+        signal: undefined,
+      })
+      assert(out4.includes('桩模型') && deltas > 1, `SSE 流式经隧道 relay 全链路交付（${deltas} 次增量）`)
+
+      // 断线重连：大厅侧踢掉隧道，节点自动重连后 relay 恢复可用
+      hall4.tunnels.get(emp4.id)?.conn.close()
+      let back = false
+      for (let i = 0; i < 40; i++) {
+        const s = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+        if (s.hall?.tunnel === 'connected' && hall4.tunnels.has(emp4.id)) { back = true; break }
+        await new Promise((r) => setTimeout(r, 300))
+      }
+      assert(back, '隧道被断开后节点自动重连')
+      const out5 = await a2a.dispatch(env, { id: 't4', name: '隧道员工', providerId: 't4' }, prov4, '重连后再派一单', {
+        onDelta: () => {},
+        onNote: () => {},
+        onThinking: () => {},
+        onUsage: () => {},
+        signal: undefined,
+      })
+      assert(out5.includes('桩模型'), '重连后 relay 立即可用（雇佣方无感知）')
+    }
+    // 收尾：关隧道，回到非隧道模式，避免拖慢后续 devteam 块
+    await call('POST', '/ai-roundtable/api/config', { gateway: { tunnel: false } })
+  } finally {
+    hall4.server.close()
+  }
+}
+
 // 阶段 4：devteam 流程（澄清 → 架构 → 分解 → 波次开发 → 集成验收 + 工件层 + 看板）
 {
   // 只留两个本地角色，避免已卸载网关的远程员工拖慢澄清阶段；乙设为 lead 主理人（架构/分解/验收应由他担任）
