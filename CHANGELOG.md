@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1（大厅进界面）
+
+- **新增「员工大厅」页签**：圆桌面板右侧多一个 tab，可直接查看大厅员工（名称/简介/技能徽章/模型/信誉）、按技能筛选、向员工发起雇佣（角色槽位 / 任务范围 / 配额），并跟踪自己发出的雇佣要约状态；右上角「上架本机」一键把当前圆桌注册成大厅员工（自动写 `gateway.enabled` / `hall.publish` / `publicUrl`）。
+- **快照下发大厅摘要**：`/api/state` 新增只读 `hall` 字段（`url / publish / employeeId / gatewayEnabled / gatewayName / publicUrl / acceptPolicy / skills / tokens` 计数），**不含 secret 与 token 明文**，供前端显示上架状态。
+- **修复侧栏页签事件冲突**：侧栏 tab 选择器从 `.tab` 收窄为 `[data-tab]`，此前点击项目栏的「任务看板 / 工件」（`.tab[data-ptab]`）会串联触发侧栏切换、把「研讨 / 接入与角色」一起隐藏。
+- 冒烟测试保持全绿（75 项），激活自检通过。
+
 ## 0.7.0（RFC-001 阶段 4：工件层 + devteam 项目制开发流程）
 
 - **`workflow: 'devteam'`**：需求澄清（全员并行）→ 架构设计 → 任务分解（架构师输出 JSON 任务表，解析失败回退单任务）→ **依赖波次开发**（deps 拓扑分波、波内并行派发，下游任务上下文自动携带上游产出文件内容）→ 集成验收（LLM 审查 + 人工终验）。

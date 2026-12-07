@@ -224,6 +224,7 @@
       <div class="tabs">
         <div class="tab on" data-tab="talk">研讨</div>
         <div class="tab" data-tab="access">接入与角色</div>
+        <div class="tab" data-tab="hall">员工大厅</div>
       </div>
 
       <!-- 研讨 -->
@@ -257,6 +258,25 @@
         <div class="tip">
           「DSH 本机模型」直接用 DSH 里已配置的 provider / model；Kimi、豆包走 OpenAI 兼容接口；Cursor 调用本机
           <code>cursor-agent</code> CLI。密钥只保存在 <code>~/.dsh/ai-roundtable/config.json</code>，不会写进插件包。
+        </div>
+      </div>
+
+      <!-- 员工大厅 -->
+      <div class="card" id="tabHall" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px"><b style="font-size:13px">员工大厅</b><span class="spacer"></span>
+          <button class="mini ghost" id="btnHallReload">刷新</button>
+          <button class="mini primary" id="btnHallPub">上架本机</button>
+        </div>
+        <div class="kv"><span>大厅地址</span><b id="kvHallUrl">—</b></div>
+        <div class="kv"><span>本机员工</span><b id="kvHallSelf">未上架</b></div>
+        <div class="kv"><span>在册员工 / 待处理要约</span><b id="kvHallCounts">0 / 0</b></div>
+        <input id="hallSkill" class="field" placeholder="按技能筛选（可选），如 api-design" style="width:100%">
+        <div id="hallList" style="margin-top:10px"></div>
+        <div style="margin-top:14px"><b style="font-size:12.5px">我的雇佣要约</b></div>
+        <div id="offerList" style="margin-top:8px"></div>
+        <div class="tip">
+          「上架本机」会把当前圆桌注册成大厅里的 AI 员工（A2A 网关：<code id="hallGatewayUrl">—</code>），
+          其他实例可按技能雇佣；对方接单后会自动装成新的 provider + 参与者。
         </div>
       </div>
 
@@ -499,6 +519,123 @@ $('#btnFilesReload').onclick = () => loadArtifacts(true);
 $('#btnHallFb').onclick = async () => {
   const r = await post('api/hall/feedback', { accepted: true });
   toast(r.ok ? '验收结论已写回大厅履历' : (r.message || '没有可反馈的雇佣要约'));
+};
+
+/* ---------------- 员工大厅 ---------------- */
+async function getJson(path) {
+  const r = await fetch(api(path));
+  return r.json();
+}
+
+function skillBadges(skills) {
+  return (skills || []).map(s => `<span class="badge">${esc(s)}</span>`).join(' ');
+}
+
+function hallSelfLine(h) {
+  if (!h || !h.url) return '未配置大厅';
+  if (!h.gatewayEnabled) return '未启用 A2A 网关';
+  if (!h.publish) return '未上架（可点「上架本机」）';
+  return (h.gatewayName || '本机员工') + (h.employeeId ? ' · ' + h.employeeId : '');
+}
+
+function hallCard(e) {
+  const meta = [e.modelLabel, e.availability === 'open' ? '可雇佣' : e.availability,
+    e.rating ? '评分 ' + e.rating : '', e.tasks ? e.tasks + ' 任务' : ''].filter(Boolean).join(' · ');
+  const id = esc(e.id);
+  return `<div class="pcard">
+    <div class="pcard-h"><b>${esc(e.name || e.id)}</b><span class="badge">${id}</span><span class="spacer"></span>
+      <button class="mini primary" data-hire="${id}">发起雇佣</button></div>
+    <div class="tip" style="margin-top:6px">${esc(e.description || '（无简介）')}</div>
+    <div class="minirows">${skillBadges(e.skills)}</div>
+    <div class="tip" style="margin-top:2px">${esc(meta)}</div>
+    <div id="hire-${id}" style="display:none;margin-top:8px">
+      <div class="row2">
+        <div><label class="f">角色槽位</label><input class="hireRole" placeholder="如 代码审查者"></div>
+        <div><label class="f">任务配额</label><input class="hireQuota" type="number" min="1" max="10000" value="20"></div>
+      </div>
+      <label class="f">任务范围</label><input class="hireScope" placeholder="如 只做 API 契约评审">
+      <div class="minirows"><button class="mini primary" data-confirm="${id}">确认雇佣</button><button class="mini ghost" data-cancel="${id}">取消</button></div>
+    </div>
+  </div>`;
+}
+
+async function loadHall() {
+  const skill = $('#hallSkill').value.trim();
+  const q = skill ? 'api/hall/employees?skill=' + encodeURIComponent(skill) : 'api/hall/employees';
+  let list = { ok: false, employees: [] };
+  let offers = { offers: [] };
+  try {
+    const [l, o] = await Promise.all([getJson(q), getJson('api/hall/offers')]);
+    list = l || list; offers = o || offers;
+  } catch (err) {
+    list = { ok: false, message: String(err && err.message || err) };
+  }
+  const h = state.hall || {};
+  $('#kvHallUrl').textContent = h.url || '未配置（到「接入与角色」填 hall.url）';
+  $('#kvHallSelf').textContent = hallSelfLine(h);
+  $('#hallGatewayUrl').textContent = h.publicUrl || '未配置 publicUrl';
+  const emps = list.employees || [];
+  const offs = offers.offers || [];
+  $('#kvHallCounts').textContent = emps.length + ' / ' + offs.filter(o => o.status === 'pending').length;
+  $('#hallList').innerHTML = list.ok
+    ? (emps.length ? emps.map(hallCard).join('') : '<div class="tip">大厅里还没有员工，点右上角「上架本机」把自己挂上去。</div>')
+    : `<div class="errbox">${esc(list.message || '读取大厅失败')}</div>`;
+  $('#offerList').innerHTML = offs.length
+    ? offs.map(o => `<div class="task"><div class="task-h"><b>${esc(o.employeeName || o.employeeId)}</b><span class="st">${esc(o.status)}</span></div><div class="tip">${new Date(o.createdAt).toLocaleString()}</div></div>`).join('')
+    : '<div class="tip">还没有发出过雇佣要约。</div>';
+}
+
+$('#btnHallReload').onclick = () => loadHall();
+let hallSkillTimer = null;
+$('#hallSkill').oninput = () => {
+  clearTimeout(hallSkillTimer);
+  hallSkillTimer = setTimeout(loadHall, 300);
+};
+$('#btnHallPub').onclick = async () => {
+  const r = await post('api/config', {
+    hall: { publish: true },
+    gateway: {
+      enabled: true,
+      name: 'AI 圆桌员工',
+      description: 'DSH 内运行的 AI 圆桌：多模型协同研讨，可承接评审 / 方案 / 架构类任务。',
+      skills: ['ai-roundtable', 'review', 'architecture'],
+      providerId: 'dsh',
+      acceptPolicy: 'auto',
+      publicUrl: location.origin + '/ai-roundtable/gateway',
+    },
+  });
+  if (!r.ok) { toast(r.message || '上架失败'); return; }
+  toast('已请求上架，稍候刷新大厅');
+  const s = await getJson('api/state');
+  onState(s);
+  setTimeout(loadHall, 2500);
+};
+$('#hallList').onclick = async (ev) => {
+  const hireBtn = ev.target.closest('[data-hire]');
+  const confirmBtn = ev.target.closest('[data-confirm]');
+  const cancelBtn = ev.target.closest('[data-cancel]');
+  if (hireBtn) {
+    const box = $('#hire-' + hireBtn.dataset.hire);
+    if (box) box.style.display = '';
+    return;
+  }
+  if (cancelBtn) {
+    const box = $('#hire-' + cancelBtn.dataset.cancel);
+    if (box) box.style.display = 'none';
+    return;
+  }
+  if (confirmBtn) {
+    const id = confirmBtn.dataset.confirm;
+    const box = $('#hire-' + id);
+    const r = await post('api/hall/hire', {
+      employeeId: id,
+      slotRole: box.querySelector('.hireRole').value.trim(),
+      taskScope: box.querySelector('.hireScope').value.trim(),
+      maxTasks: parseInt(box.querySelector('.hireQuota').value) || 20,
+    });
+    toast(r.ok ? '雇佣要约已发出：' + r.offerId : (r.message || '雇佣失败'));
+    if (r.ok) { box.style.display = 'none'; setTimeout(loadHall, 1500); }
+  }
 };
 
 function toast(msg) {
@@ -792,11 +929,14 @@ function connect() {
 }
 
 /* ---------------- 交互 ---------------- */
-document.querySelectorAll('.tab').forEach(t => {
+document.querySelectorAll('[data-tab]').forEach(t => {
   t.onclick = () => {
-    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
-    $('#tabTalk').style.display = t.dataset.tab === 'talk' ? '' : 'none';
-    $('#tabAccess').style.display = t.dataset.tab === 'access' ? '' : 'none';
+    document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === t));
+    const cur = t.dataset.tab;
+    $('#tabTalk').style.display = cur === 'talk' ? '' : 'none';
+    $('#tabAccess').style.display = cur === 'access' ? '' : 'none';
+    $('#tabHall').style.display = cur === 'hall' ? '' : 'none';
+    if (cur === 'hall') loadHall();
   };
 });
 

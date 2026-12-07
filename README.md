@@ -51,7 +51,7 @@ node hall/server.mjs 50070
 
 **提供方**：在 `config.json` 的 `hall` 块填 `url` 并设 `publish: true`，再给 `gateway` 配上 `publicUrl`（你的网关对外地址）。插件会自动上架员工卡片、轮询收件箱，`acceptPolicy: "auto"` 时自动接单并签发项目级 token（配额取要约的 `maxTasks`）。
 
-**雇佣方**：面板暂时走 API——`GET /ai-roundtable/api/hall/employees` 选人，`POST /ai-roundtable/api/hall/hire` 发要约（`{ employeeId, slotRole, maxTasks }`）。对方接单后，远程员工会**自动安装**为 `kind=a2a` 的 provider 和 participant，直接出现在你的圆桌里。
+**雇佣方**：面板右侧「**员工大厅**」页签里选人 → 「发起雇佣」（填角色槽位 / 任务范围 / 配额）→ 在下方「我的雇佣要约」看状态；也可走 API：`GET /ai-roundtable/api/hall/employees` 选人，`POST /ai-roundtable/api/hall/hire` 发要约（`{ employeeId, slotRole, maxTasks }`）。对方接单后，远程员工会**自动安装**为 `kind=a2a` 的 provider 和 participant，直接出现在你的圆桌里。
 
 验收反馈（写回履历）：插件侧 `POST /ai-roundtable/api/hall/feedback`（`{ accepted, rating, comment }`，默认覆盖全部已安装要约），或直连大厅接口 `POST /offers/:id/feedback`（凭要约的 offerSecret）。
 
@@ -83,9 +83,10 @@ plugin_manager install_bundle  C:\path\to\dsh-ai-roundtable
 ## 使用
 
 1. 打开面板 → **接入与角色** 选项卡，选提供商、填 Key、点「测试连通」。
-2. 回到 **研讨** 选项卡：写话题，选择「AI 共识流程」「开发团队」或「传统自由讨论」，设置辩论轮数、单条输出上限和上下文预算。
-3. 点「开始研讨」；共识流程中，独立提案阶段各模型不会看到其他模型的提案，之后的质疑与辩论阶段才会逐步共享前序材料。运行中可用底部输入框以主持人身份插话。
-4. 「导出」出 Markdown 纪要。
+2. **员工大厅** 选项卡可以浏览 / 筛选大厅员工、一键「上架本机」（把当前圆桌注册成可雇佣的 AI 员工）、发起雇佣并跟踪要约。
+3. 回到 **研讨** 选项卡：写话题，选择「AI 共识流程」「开发团队」或「传统自由讨论」，设置辩论轮数、单条输出上限和上下文预算。
+4. 点「开始研讨」；共识流程中，独立提案阶段各模型不会看到其他模型的提案，之后的质疑与辩论阶段才会逐步共享前序材料。运行中可用底部输入框以主持人身份插话。
+5. 「导出」出 Markdown 纪要。
 
 也可以在对话里让 agent 调用工具：
 

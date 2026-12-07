@@ -15,3 +15,6 @@ session.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# 大厅运行时数据（含员工 secret / 要约）
+hall-data.json
