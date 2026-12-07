@@ -45,9 +45,11 @@
 大厅是平台级中立服务：提供方在这里上架员工，雇佣方在这里选人、发要约，验收后履历自动累积。
 
 ```powershell
-# 启动大厅（默认 127.0.0.1:50070，数据存 hall-data.json）
+# 启动大厅（默认 127.0.0.1:50070，数据存 hall-data.json；跨机部署加第三/四个参数指定 0.0.0.0，详见 docs/DEPLOY.md）
 node hall/server.mjs 50070
 ```
+
+> 跨机组网（局域网 / 公网 / 零公网三种场景、反向隧道配置、TLS 与安全边界、故障速查）见 **[docs/DEPLOY.md](docs/DEPLOY.md)**。
 
 **提供方**：在 `config.json` 的 `hall` 块填 `url` 并设 `publish: true`，再给 `gateway` 配上 `publicUrl`（你的网关对外地址）。插件会自动上架员工卡片、轮询收件箱，`acceptPolicy: "auto"` 时自动接单并签发项目级 token（配额取要约的 `maxTasks`）。
 

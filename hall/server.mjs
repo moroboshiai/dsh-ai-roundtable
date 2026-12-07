@@ -401,10 +401,12 @@ export async function startHall({ port = 50070, host = '127.0.0.1', dataFile } =
   return { server, port: server.address().port, host, dataFile, tunnels }
 }
 
-// CLI：node hall/server.mjs [port] [dataFile]
+// CLI：node hall/server.mjs [port] [dataFile] [host]
+//   跨机部署时 host 传 0.0.0.0（默认 127.0.0.1 仅本机）；也可用环境变量 HALL_HOST 指定。
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number(process.argv[2] || 50070)
   const dataFile = process.argv[3]
-  const { port: p, host, dataFile: f } = await startHall({ port, dataFile })
-  console.log(`AI 员工大厅 v${VERSION}：http://${host}:${p}  （数据：${f}）`)
+  const host = process.argv[4] || process.env.HALL_HOST || '127.0.0.1'
+  const { port: p, host: h, dataFile: f } = await startHall({ port, dataFile, host })
+  console.log(`AI 员工大厅 v${VERSION}：http://${h}:${p}  （数据：${f}）`)
 }
