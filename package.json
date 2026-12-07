@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-ai-roundtable",
-  "version": "0.7.2",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "本地 AI 圆桌：DSH 已配置模型 / Kimi / 豆包 / Cursor 多参与者共享上下文研讨",

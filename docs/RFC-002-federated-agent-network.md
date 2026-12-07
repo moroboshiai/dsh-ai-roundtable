@@ -35,7 +35,7 @@ RFC-002 不引入新平台角色，只给 RFC-001 的既有实体（gateway、of
 ### 2.1 密钥与标识
 
 - 首次启动 gateway 或 hall.publish 时生成 Ed25519 密钥对，私钥存状态目录 `node-key.json`（0600，不进快照、不进导出）；
-- `nodeId = "nd_" + base62(sha256(publicKey))[:24]`；
+- `nodeId = "nd_" + sha256(publicKey)[:24]`（hex 编码，实现见 `lib/node-identity.js`）；
 - 公钥随 Agent Card 发布，**Card 整体带签名**：
 
 ```jsonc
@@ -132,20 +132,25 @@ RFC-001 的 gateway 是被动 HTTP 服务，要求提供方有公网地址（`ga
 
 ## 7. 实施阶段
 
-### 阶段 A：节点身份（预计 v0.8.0）
+### 阶段 A：节点身份 ✅（已完成，v0.8.0）
 
-- Ed25519 密钥生成与 `node-key.json` 管理；Agent Card 签名与验证（TOFU）；hall 员工卡片带 nodeId。
-- 验收：篡改 Card 任意字段 → 雇佣方拒绝安装并告警。
+- ✅ Ed25519 密钥生成与 `node-key.json` 管理；Agent Card 签名（`lib/node-identity.js`）与雇佣方 TOFU 验证（`known-nodes.json`）；hall 员工卡片带 nodeId/publicKey；大厅 UI 签名徽章。
+- ✅ 验收达成：篡改 Card 任意字段 / 冒用 nodeId / 公钥变更 → 雇佣方拒绝安装并告警（冒烟覆盖）；旧版无签名网关降级警告、可安装但标记未验证。
+- ⏳ 手工添加的 a2a provider（不经大厅）暂不强制验证；阶段 C 的 Trust Cache 将与 known-nodes 合并。
 
-### 阶段 B：任务包权限对象（v0.8.x，小改动，可并入 A）
+### 阶段 B：任务包权限对象 ✅（已完成，v0.9.0）
 
-- permissions 解析、gateway 策略硬拒绝、审计落盘。
-- 验收：旧客户端（无 permissions）行为不变；越权请求收到明确错误码。
+- ✅ permissions 解析、`allowedActions` 超出 token scope 硬拒绝（-32003）、未知 dataScope 拒绝、审计写入任务 metadata；缺省无 permissions 完全向后兼容。
+- ✅ 验收达成：越权请求收到 -32003；`['discuss']` 放行且审计落盘；不带 permissions 的旧客户端行为不变（冒烟覆盖）。
+- ✅ `acceptPolicy: manual` 人工接单界面同步落地：新路由 `GET /api/hall/inbox`、`POST /api/hall/respond`，大厅页签新增「收件箱（待我接单）」区，人工接单与 auto 走同一 token 签发路径。
 
-### 阶段 C：Trust Cache（v0.9.0）
+### 阶段 C：Trust Cache ✅（已完成，v0.9.0）
 
-- 接单缓存、大厅不可达时续存、签名 Card 热更新地址、信誉补写。
-- 验收：握手中途杀掉大厅 → 已安装员工继续完成 devteam 项目 → 重启大厅 → 信誉正确补登。
+- ✅ Trust Cache（`trust-cache.json`，0600，含 offerSecret）：hallHire / 要约状态变更时落盘，引擎重启后恢复 `pendingOffers`，已安装协作无需重新雇佣。
+- ✅ 反馈补写队列：大厅不可达时反馈标记 `pendingFeedback` 暂存并返回 `queued: true`，轮询检测到恢复后自动补写（409「已写过」也安全清除）。
+- ✅ 签名 Card 地址热更新：大厅登记的 gatewayUrl 变更时，重新验签 + nodeId 一致才热更新 provider 地址（60s 节流）。
+- ✅ 验收达成：大厅宕机 → 反馈排队 → 大厅恢复 → 履历正确补登；引擎重启后要约状态完整恢复（冒烟覆盖）。
+- ⏳ Trust Cache 与 known-nodes 维持两个文件未合并（职责不同：要约状态 vs 身份指纹，合并收益低）；手工添加的 a2a provider 仍不强制验签。
 
 ### 阶段 D：反向隧道（v1.0.0，工作量最大）
 

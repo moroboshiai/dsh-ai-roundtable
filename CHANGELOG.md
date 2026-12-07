@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0（RFC-002 阶段 B + C：权限对象 / 人工接单 / Trust Cache）
+
+- **任务包权限对象（B1）**：`tasks/send` 支持 `params.permissions`（`allowedActions` / `dataScope`）；`allowedActions` 超出雇佣 token 的 scope 时网关硬拒绝（-32003），未知 `dataScope` 同样拒绝；通过的任务把 permissions 写入 metadata 审计。缺省不带 permissions 的旧客户端行为完全不变。
+- **人工接单（B2）**：新路由 `GET /api/hall/inbox`（待我接单的要约收件箱）与 `POST /api/hall/respond`（人工接单/拒绝，接单走与 auto 相同的 token 签发路径）；大厅页签新增「收件箱（待我接单）」区，`acceptPolicy: manual` 时插件不越权自动接单。
+- **Trust Cache（C1）**：`pendingOffers` 持久化到 `trust-cache.json`（0600，含 offerSecret），雇佣要约发出与状态变更时落盘；引擎重启后自动恢复，已安装协作无需重新雇佣。
+- **反馈补写队列（C2）**：大厅不可达时验收反馈暂存（返回 `queued: true`），轮询检测到恢复后自动补写；409「已写过」安全清除，不会重复计分。
+- **签名卡地址热更新（C3）**：大厅登记的 gatewayUrl 变更时，重新拉取签名卡、验签且 nodeId 一致才热更新 provider 地址（60s 节流），防地址劫持。
+- **大厅持久化加固**：`hall/server.mjs` 原子写在 Windows 上遇杀软/索引器短暂占用（EPERM）时自动重试。
+- 冒烟测试新增 15 项断言（累计 103 项）：权限对象越权/放行/兼容、manual 全流程（收件箱 → 接单 → token 派任务）、反馈排队补写、Trust Cache 重启恢复。
+
+## 0.8.0（RFC-002 阶段 A：节点公钥身份）
+
+- **节点身份（`lib/node-identity.js`）**：首次启动生成 Ed25519 密钥对（`node-key.json`，0600），`nodeId = nd_ + sha256(公钥)[:24]`；身份与网络地址解绑。
+- **签名 Agent Card**：网关卡片携带 `nodeId / publicKey / issuedAt / signature`（canonical JSON + ed25519）；身份初始化失败时降级为无签名卡，不阻断启动。
+- **雇佣方 TOFU 验证**：安装远程员工前拉取并校验签名卡——篡改任意字段、nodeId 与公钥不匹配、冒充他人 nodeId 一律**拒绝安装并向面板告警**；首次验证通过登记 `known-nodes.json`，此后同 nodeId 公钥变更拒绝（防中间人）；旧版无签名网关降级为「身份未验证」警告（兼容）。
+- **大厅透传身份**：员工卡片携带 `nodeId / publicKey`；大厅页签员工卡显示签名节点徽章。
+- 冒烟测试新增 11 项断言（累计 88 项）：身份持久化、签名/篡改/冒用校验、TOFU 登记与公钥变更拒绝、安装验证标记、大厅身份透传。
+
 ## 0.7.2（P0.2 修复包 + 本机实盘验证）
 
 - **主理人可指定**：角色新增 `lead: true`（面板角色卡「☆ 设为主理」开关，唯一）。主持人/方案综合（council）与架构师/任务分解/集成验收（devteam）不再固定第一位参与者，由主理人担任；缺省维持原行为。

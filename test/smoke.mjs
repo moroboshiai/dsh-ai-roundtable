@@ -159,7 +159,7 @@ await fs.writeFile(
 )
 
 const mod = await import(new URL(`../lib/engine.js?v=${Date.now()}`, import.meta.url).href)
-const dispose = mod.setup(ctx)
+let dispose = mod.setup(ctx)
 await new Promise((r) => setTimeout(r, 300))
 
 assert(routes.length === 1 && routes[0].path === '/ai-roundtable', '注册了 /ai-roundtable 前缀路由')
@@ -261,6 +261,32 @@ assert(JSON.parse(exportRes.text()).markdown.includes('# AI 圆桌'), '导出 Ma
 // mode: gateway（提供方网关，RFC-001 阶段 2）
 const card = JSON.parse((await call('GET', '/ai-roundtable/gateway/.well-known/agent-card.json', null, { auth: false })).text())
 assert(card.name === '桩员工' && card.endpoints?.rpc === '/ai-roundtable/gateway/a2a', '网关暴露 Agent Card')
+assert(/^nd_[0-9a-f]{24}$/.test(card.nodeId || '') && card.publicKey && card.signature, 'Agent Card 携带节点身份与签名（RFC-002 阶段 A）')
+
+// 节点身份单元测试：签名 → 验证 / 篡改拒绝 / TOFU 公钥变更拒绝
+{
+  const nid = await import(new URL(`../lib/node-identity.js?v=${Date.now()}`, import.meta.url).href)
+  const idA = await nid.loadOrCreateIdentity(STATE)
+  const idA2 = await nid.loadOrCreateIdentity(STATE)
+  assert(idA.nodeId === idA2.nodeId, '节点身份持久化：二次加载得到同一 nodeId')
+  const signed = nid.signCard(idA, { name: '测试员工', skills: ['x'] })
+  assert(nid.verifyCard(signed).ok === true, '签名卡片通过校验')
+  const tampered = { ...signed, name: '被篡改的员工' }
+  assert(nid.verifyCard(tampered).ok === false, '篡改卡片任意字段后校验失败')
+  const wrongId = { ...signed, nodeId: 'nd_' + '0'.repeat(24) }
+  assert(nid.verifyCard(wrongId).ok === false, 'nodeId 与公钥不匹配被拒绝')
+  const known = {}
+  assert(nid.tofuCheck(known, nid.verifyCard(signed)).ok === true, 'TOFU 首次登记通过')
+  const fs2 = await import('node:fs/promises')
+  const dir2 = join(STATE, 'node2')
+  await fs2.mkdir(dir2, { recursive: true })
+  const idB = await nid.loadOrCreateIdentity(dir2)
+  const forged = nid.signCard(idB, { name: '冒充者', skills: ['x'] })
+  forged.nodeId = signed.nodeId // 冒充者冒用受害者 nodeId → nodeId 与公钥不匹配
+  assert(nid.verifyCard(forged).ok === false, '冒用 nodeId 的假卡被拒绝')
+  const engineCardV = nid.verifyCard(card)
+  assert(engineCardV.ok && engineCardV.nodeId === card.nodeId, '运行中网关的签名卡通过独立校验')
+}
 
 const gwRpc = (id, text, token = 'gw-token-1') =>
   call(
@@ -411,8 +437,19 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
       await new Promise((r) => setTimeout(r, 200))
     }
     assert(installed && installed.ready === true, '要约被提供方自动接单，远程员工自动安装为 a2a provider')
+    assert(installed.verified === true && /^nd_/.test(installed.nodeId || ''), '安装前完成签名卡 TOFU 验证并记录 nodeId')
+    assert(/^nd_/.test(emp.nodeId || '') && emp.publicKey, '大厅员工卡片携带节点身份')
     const st = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
     assert(st.participants.some((p) => p.id === installed.id && p.enabled), '远程员工自动加入参与者列表')
+
+    // 等要约状态落为 installed（安装广播早于状态落位，直接发反馈可能踩到 pending）
+    let offers = null
+    for (let i = 0; i < 30; i++) {
+      offers = JSON.parse((await call('GET', '/ai-roundtable/api/hall/offers')).text())
+      if (offers.offers?.some((o) => o.status === 'installed')) break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert(offers.offers.some((o) => o.status === 'installed'), '要约状态落位为 installed')
 
     // 验收反馈经插件 API 写回大厅履历
     const fb = JSON.parse((await call('POST', '/ai-roundtable/api/hall/feedback', { accepted: true, rating: 4 })).text())
@@ -423,6 +460,104 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
     gwServer.closeIdleConnections?.()
     gwServer.close()
     hall.server.close()
+  }
+}
+
+// RFC-002 阶段 B：任务包权限对象（gateway 硬拒绝越权，缺省向后兼容）
+{
+  const gwRpcP = (id, permissions) =>
+    call(
+      'POST',
+      '/ai-roundtable/gateway/a2a',
+      { jsonrpc: '2.0', id, method: 'tasks/send', params: { id: `perm-${id}`, role: 'user', parts: [{ type: 'text', text: '权限测试' }], permissions } },
+      { auth: false, headers: { authorization: 'Bearer gw-token-2' } },
+    )
+  const denied = JSON.parse((await gwRpcP(1, { allowedActions: ['develop', 'file_write'], dataScope: 'task_only' })).text())
+  assert(denied.error?.code === -32003, '权限对象超出 token 授权范围被硬拒绝（-32003）')
+  const allowed = JSON.parse((await gwRpcP(2, { allowedActions: ['discuss'], dataScope: 'task_only' })).text())
+  assert(allowed.result?.status?.state === 'completed' && allowed.result.metadata?.permissions?.dataScope === 'task_only', '权限对象在授权范围内放行并记入审计元数据')
+  const legacy = JSON.parse((await gwRpcP(3, undefined)).text())
+  assert(legacy.result?.status?.state === 'completed', '不带权限对象的旧客户端行为不变（向后兼容）')
+}
+
+// RFC-002 阶段 B/C：人工接单 + Trust Cache（重启恢复 + 反馈补写）
+{
+  const { startHall } = await import(new URL('../hall/server.mjs', import.meta.url).href)
+  const hall2 = await startHall({ port: 0, dataFile: join(STATE, 'hall-data.json') })
+  const gw2 = createServer((req, res) => routes[0].handler(req, res))
+  await new Promise((r) => gw2.listen(0, '127.0.0.1', r))
+  try {
+    const hall2Url = `http://127.0.0.1:${hall2.port}`
+    await call('POST', '/ai-roundtable/api/config', {
+      hall: { url: hall2Url, publish: true, pollMs: 300 },
+      gateway: { publicUrl: `http://127.0.0.1:${gw2.address().port}/ai-roundtable/gateway`, acceptPolicy: 'auto' },
+    })
+    let emp = null
+    for (let i = 0; i < 40; i++) {
+      const l = await (await fetch(`${hall2Url}/employees`)).json()
+      emp = l.find((e) => e.name === '桩员工')
+      if (emp) break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert(emp && /^nd_/.test(emp.nodeId || ''), '大厅重连后员工重新上架且带节点身份')
+
+    // 人工接单流：切 manual，直连大厅发要约 → 收件箱出现 → API 接单 → token 可用
+    await call('POST', '/ai-roundtable/api/config', { gateway: { acceptPolicy: 'manual' } })
+    const off2 = await (await fetch(`${hall2Url}/offers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employeeId: emp.id, slotRole: '人工通道', quota: { maxTasks: 2 } }) })).json()
+    await new Promise((r) => setTimeout(r, 700)) // 等一个轮询周期确认 auto 没有越权接单
+    const ib = JSON.parse((await call('GET', '/ai-roundtable/api/hall/inbox')).text())
+    assert(ib.ok && ib.offers.some((o) => o.id === off2.id), 'manual 策略下要约进入收件箱等待人工确认')
+    const stillPending = await (await fetch(`${hall2Url}/offers/${off2.id}?secret=${encodeURIComponent(off2.offerSecret)}`)).json()
+    assert(stillPending.status === 'pending', 'manual 策略下插件不自动接单')
+    const acc = JSON.parse((await call('POST', '/ai-roundtable/api/hall/respond', { offerId: off2.id, accept: true })).text())
+    assert(acc.ok && acc.accepted === true, '人工接单 API 签发 token 并回执')
+    const got2 = await (await fetch(`${hall2Url}/offers/${off2.id}?secret=${encodeURIComponent(off2.offerSecret)}`)).json()
+    assert(got2.status === 'accepted' && got2.acceptance?.participantToken, '人工接单后雇佣方拿到回执')
+    const manualTask = JSON.parse((await call(
+      'POST',
+      '/ai-roundtable/gateway/a2a',
+      { jsonrpc: '2.0', id: 9, method: 'tasks/send', params: { id: 'manual-1', role: 'user', parts: [{ type: 'text', text: '人工通道任务' }] } },
+      { auth: false, headers: { authorization: `Bearer ${got2.acceptance.participantToken}` } },
+    )).text())
+    assert(manualTask.result?.status?.state === 'completed', '人工接单签发的 token 可直接派任务')
+    await call('POST', '/ai-roundtable/api/config', { gateway: { acceptPolicy: 'auto' } })
+
+    // 反馈补写：大厅宕机时反馈排队，恢复后自动补写
+    const hired2 = JSON.parse((await call('POST', '/ai-roundtable/api/hall/hire', { employeeId: emp.id, slotRole: '补写测试', maxTasks: 3 })).text())
+    assert(hired2.ok, '发起第二份要约（用于反馈补写测试）')
+    let installed2 = false
+    for (let i = 0; i < 50; i++) {
+      const o = JSON.parse((await call('GET', '/ai-roundtable/api/hall/offers')).text())
+      if (o.offers.filter((x) => x.status === 'installed').length >= 2) { installed2 = true; break }
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert(installed2, '第二份要约完成安装')
+    hall2.server.close()
+    await new Promise((r) => setTimeout(r, 300))
+    const fbq = JSON.parse((await call('POST', '/ai-roundtable/api/hall/feedback', { accepted: true, rating: 5 })).text())
+    assert(fbq.queued === true, '大厅不可达时反馈进入补写队列')
+    const hall3 = await startHall({ port: hall2.port, dataFile: join(STATE, 'hall-data.json') })
+    let rep2 = null
+    for (let i = 0; i < 40; i++) {
+      rep2 = await (await fetch(`${hall2Url}/employees/${emp.id}`)).json().catch(() => null)
+      if (rep2 && rep2.reputation.tasks >= 2) break
+      await new Promise((r) => setTimeout(r, 300))
+    }
+    assert(rep2 && rep2.reputation.tasks === 2, '大厅恢复后排队的反馈自动补写（履历累计 2 次）')
+
+    // Trust Cache：引擎重启后要约状态从 trust-cache.json 恢复
+    const cacheRaw = JSON.parse(await fs.readFile(join(STATE, 'trust-cache.json'), 'utf8'))
+    assert(Array.isArray(cacheRaw.offers) && cacheRaw.offers.length >= 2, 'trust-cache.json 持久化了要约（含 offerSecret）')
+    dispose()
+    dispose = mod.setup(ctx)
+    await new Promise((r) => setTimeout(r, 500))
+    const restored = JSON.parse((await call('GET', '/ai-roundtable/api/hall/offers')).text())
+    assert(restored.offers.length >= 2 && restored.offers.filter((o) => o.status === 'installed').length >= 2, '重启后要约状态从 Trust Cache 恢复，无需重新雇佣')
+    hall3.server.close()
+  } finally {
+    gw2.closeIdleConnections?.()
+    gw2.close()
+    hall2.server.close()
   }
 }
 

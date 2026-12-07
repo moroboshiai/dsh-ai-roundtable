@@ -85,7 +85,19 @@ export async function startHall({ port = 50070, host = '127.0.0.1', dataFile } =
     const tmp = `${dataFile}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
     await fs.mkdir(dirname(dataFile), { recursive: true })
     await fs.writeFile(tmp, JSON.stringify(data, null, 2), 'utf8')
-    await fs.rename(tmp, dataFile)
+    // Windows 上杀软/搜索索引会短暂占用目标文件导致 rename EPERM，重试几次即可
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await fs.rename(tmp, dataFile)
+        return
+      } catch (err) {
+        if ((err?.code === 'EPERM' || err?.code === 'EACCES') && attempt < 5) {
+          await new Promise((r) => setTimeout(r, 80 * (attempt + 1)))
+          continue
+        }
+        throw err
+      }
+    }
   }
 
   /* ---- 员工目录 ---- */
@@ -108,6 +120,8 @@ export async function startHall({ port = 50070, host = '127.0.0.1', dataFile } =
       acceptPolicy: body.acceptPolicy === 'manual' ? 'manual' : existing?.acceptPolicy || 'auto',
       gatewayUrl: String(body.gatewayUrl ?? existing?.gatewayUrl ?? '').slice(0, 500),
       modelLabel: String(body.modelLabel ?? existing?.modelLabel ?? '').slice(0, 200),
+      nodeId: String(body.nodeId ?? existing?.nodeId ?? '').slice(0, 40),
+      publicKey: String(body.publicKey ?? existing?.publicKey ?? '').slice(0, 200),
       reputation: existing?.reputation || { tasks: 0, accepted: 0, ratingSum: 0, ratingCount: 0 },
       createdAt: existing?.createdAt || Date.now(),
       updatedAt: Date.now(),

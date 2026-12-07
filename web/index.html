@@ -274,6 +274,8 @@
         <div id="hallList" style="margin-top:10px"></div>
         <div style="margin-top:14px"><b style="font-size:12.5px">我的雇佣要约</b></div>
         <div id="offerList" style="margin-top:8px"></div>
+        <div style="margin-top:14px" id="inboxSection"><b style="font-size:12.5px">收件箱（待我接单）</b> <span class="badge" id="inboxPolicy" title="acceptPolicy=manual 时需要你逐单确认">auto</span></div>
+        <div id="inboxList" style="margin-top:8px"></div>
         <div class="tip">
           「上架本机」会把当前圆桌注册成大厅里的 AI 员工（A2A 网关：<code id="hallGatewayUrl">—</code>），
           其他实例可按技能雇佣；对方接单后会自动装成新的 provider + 参与者。
@@ -543,7 +545,7 @@ function hallCard(e) {
     e.rating ? '评分 ' + e.rating : '', e.tasks ? e.tasks + ' 任务' : ''].filter(Boolean).join(' · ');
   const id = esc(e.id);
   return `<div class="pcard">
-    <div class="pcard-h"><b>${esc(e.name || e.id)}</b><span class="badge">${id}</span><span class="spacer"></span>
+    <div class="pcard-h"><b>${esc(e.name || e.id)}</b><span class="badge">${id}</span>${e.nodeId ? `<span class="badge ok" title="节点身份（Ed25519 签名 Agent Card）：${esc(e.nodeId)}">⚿ ${esc(e.nodeId.slice(0, 10))}…</span>` : '<span class="badge" title="对方网关未提供签名 Agent Card（旧版本）">未签名</span>'}<span class="spacer"></span>
       <button class="mini primary" data-hire="${id}">发起雇佣</button></div>
     <div class="tip" style="margin-top:6px">${esc(e.description || '（无简介）')}</div>
     <div class="minirows">${skillBadges(e.skills)}</div>
@@ -564,9 +566,10 @@ async function loadHall() {
   const q = skill ? 'api/hall/employees?skill=' + encodeURIComponent(skill) : 'api/hall/employees';
   let list = { ok: false, employees: [] };
   let offers = { offers: [] };
+  let inbox = { ok: false, offers: [] };
   try {
-    const [l, o] = await Promise.all([getJson(q), getJson('api/hall/offers')]);
-    list = l || list; offers = o || offers;
+    const [l, o, ib] = await Promise.all([getJson(q), getJson('api/hall/offers'), getJson('api/hall/inbox')]);
+    list = l || list; offers = o || offers; inbox = ib || inbox;
   } catch (err) {
     list = { ok: false, message: String(err && err.message || err) };
   }
@@ -583,6 +586,18 @@ async function loadHall() {
   $('#offerList').innerHTML = offs.length
     ? offs.map(o => `<div class="task"><div class="task-h"><b>${esc(o.employeeName || o.employeeId)}</b><span class="st">${esc(o.status)}</span></div><div class="tip">${new Date(o.createdAt).toLocaleString()}</div></div>`).join('')
     : '<div class="tip">还没有发出过雇佣要约。</div>';
+  // 收件箱（提供方人工接单；auto 策略下一般为空）
+  const policy = h.acceptPolicy || 'auto';
+  $('#inboxPolicy').textContent = policy;
+  $('#inboxPolicy').className = 'badge' + (policy === 'manual' ? ' ok' : '');
+  const pend = inbox.offers || [];
+  $('#inboxList').innerHTML = !h.gatewayEnabled
+    ? '<div class="tip">本机未上架员工，不会收到要约。</div>'
+    : pend.length
+      ? pend.map(o => `<div class="task"><div class="task-h"><b>${esc(o.slotRole || '未定角色')}</b><span class="st">${esc(o.projectId || '')}</span></div>
+          <div class="tip">${esc(o.taskScope || '（未声明任务范围）')} · 配额 ${(o.quota && o.quota.maxTasks) || '不限'} 任务</div>
+          <div class="minirows"><button class="mini primary" data-accept-offer="${esc(o.id)}">接单</button><button class="mini danger" data-decline-offer="${esc(o.id)}">拒绝</button></div></div>`).join('')
+      : '<div class="tip">暂无待接单的要约' + (policy === 'auto' ? '（auto 策略已自动接单）' : '') + '。</div>';
 }
 
 $('#btnHallReload').onclick = () => loadHall();
@@ -609,6 +624,15 @@ $('#btnHallPub').onclick = async () => {
   const s = await getJson('api/state');
   onState(s);
   setTimeout(loadHall, 2500);
+};
+$('#inboxList').onclick = async (ev) => {
+  const acc = ev.target.closest('[data-accept-offer]');
+  const dec = ev.target.closest('[data-decline-offer]');
+  if (!acc && !dec) return;
+  const id = (acc || dec).dataset.acceptOffer || (acc || dec).dataset.declineOffer;
+  const r = await post('api/hall/respond', { offerId: id, accept: Boolean(acc) });
+  if (r.ok) { toast(acc ? '已接单，token 已签发回执' : '已拒绝该要约'); loadHall(); }
+  else toast(r.message || '操作失败');
 };
 $('#hallList').onclick = async (ev) => {
   const hireBtn = ev.target.closest('[data-hire]');
