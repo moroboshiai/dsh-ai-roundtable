@@ -17,6 +17,10 @@ const routes = []
 const tools = []
 const bus = []
 
+// devteam 回归用桩钩子（REVIEW-v1 P0-2）：PLAN_OVERRIDE 覆盖任务分解输出；FAIL_DEVELOP 里的任务 id 开发派发时抛错
+let PLAN_OVERRIDE = null
+const FAIL_DEVELOP = new Set()
+
 const fakeLlm = {
   listProviders: () => [
     { id: 'fake', name: 'Fake Provider' },
@@ -31,9 +35,13 @@ const fakeLlm = {
     const pieces = prompt.includes('你是本场研讨的主持人')
       ? [prompt.includes('已有辩论：\n【甲】') ? '{\"speakers\":[],\"focus\":[],\"stop\":true,\"reason\":\"关键问题已得到回应\"}' : '{\"speakers\":[\"a\"],\"focus\":[\"验证核心假设\"],\"stop\":false,\"reason\":\"只需提案作者补充\"}']
       : prompt.includes('只输出 JSON 数组')
-        ? ['[{\"id\":\"t1\",\"title\":\"骨架\",\"desc\":\"搭建骨架\",\"files\":[\"src/demo.txt\"],\"deps\":[],\"assignee\":\"a\"},{\"id\":\"t2\",\"title\":\"填充\",\"desc\":\"基于骨架填充\",\"files\":[\"src/demo.txt\"],\"deps\":[\"t1\"],\"assignee\":\"b\"}]']
+        ? [PLAN_OVERRIDE || '[{\"id\":\"t1\",\"title\":\"骨架\",\"desc\":\"搭建骨架\",\"files\":[\"src/demo.txt\"],\"deps\":[],\"assignee\":\"a\"},{\"id\":\"t2\",\"title\":\"填充\",\"desc\":\"基于骨架填充\",\"files\":[\"src/demo.txt\"],\"deps\":[\"t1\"],\"assignee\":\"b\"}]']
         : prompt.includes('完成你的开发任务')
-          ? ['```file:src/demo.txt\n这是产出文件\n```']
+          ? (() => {
+              const m = prompt.match(/你的开发任务：(\S+)/)
+              if (m && FAIL_DEVELOP.has(m[1])) throw new Error('桩模型故障（测试注入）')
+              return ['```file:src/demo.txt\n这是产出文件\n```']
+            })()
           : ['这是', '桩模型', '的发言。']
     for (const piece of pieces) {
       yield { type: 'text-delta', index: 0, text: piece }
@@ -116,6 +124,15 @@ async function call(method, path, body, { auth = true, headers = {} } = {}) {
   const res = fakeRes()
   await handler(fakeReq(method, path, body, headers), res)
   return res
+}
+
+async function waitFinished(limit = 100) {
+  for (let i = 0; i < limit; i++) {
+    const s = JSON.parse((await call('GET', '/ai-roundtable/api/state')).text())
+    if (s.status === 'done' || s.status === 'error') return s
+    await new Promise((r) => setTimeout(r, 150))
+  }
+  return null
 }
 
 function assert(cond, label) {
@@ -699,6 +716,57 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
 
   const dtReport = JSON.parse((await call('GET', '/ai-roundtable/api/export')).text())
   assert(dtReport.markdown.includes('开发任务与产物') && dtReport.markdown.includes('src/demo.txt'), 'Markdown 导出包含任务与产物清单')
+}
+
+// 阶段 4b：devteam 依赖图校验、失败传播与验收门禁（REVIEW-v1 P0-2）
+{
+  // 单元级：parseDevPlan / validateDevPlan 纯函数行为
+  const probe = new mod.Engine(null)
+  const probeParts = [{ id: 'a' }, { id: 'b', lead: true }]
+  const dup = probe.parseDevPlan('[{"id":"t1","deps":[]},{"id":"t1","deps":[]}]', probeParts)
+  assert(dup.errors.length > 0 && dup.tasks.every((t) => t.status === 'blocked'), '重复 ID 的任务全部被阻断并报错')
+  const selfDep = probe.parseDevPlan('[{"id":"t1","deps":["t1"]}]', probeParts)
+  assert(selfDep.errors.length > 0 && selfDep.tasks[0].status === 'blocked' && selfDep.tasks[0].error.includes('依赖自身'), '自依赖被阻断且不静默删除')
+  const unknown = probe.parseDevPlan('[{"id":"t1","deps":["ghost"]}]', probeParts)
+  assert(unknown.tasks[0].status === 'blocked' && unknown.tasks[0].error.includes('ghost'), '未知依赖被点名阻断')
+  const cyc = probe.parseDevPlan('[{"id":"t1","deps":["t3"]},{"id":"t2","deps":["t1"]},{"id":"t3","deps":["t2"]}]', probeParts)
+  assert(cyc.tasks.every((t) => t.status === 'blocked') && cyc.tasks[0].error.includes('环路'), '依赖环路被识别并阻断')
+  const good = probe.parseDevPlan('[{"id":"t1","deps":[]},{"id":"t2","deps":["t1"]}]', probeParts)
+  assert(good.errors.length === 0 && good.tasks.every((t) => t.status === 'pending'), '合法 DAG 不受影响')
+
+  // 集成一：环路计划在执行前被阻断，不静默进入波次循环
+  PLAN_OVERRIDE = '[{"id":"t1","title":"甲环","deps":["t2"],"assignee":"a"},{"id":"t2","title":"乙环","deps":["t1"],"assignee":"b"}]'
+  assert(JSON.parse((await call('POST', '/ai-roundtable/api/start', { topic: '环路依赖测试', workflow: 'devteam' })).text()).ok, '环路场景 devteam 可以启动')
+  const cycFinal = await waitFinished()
+  assert(cycFinal && cycFinal.status === 'done', `环路场景流程收尾（实际 ${cycFinal?.status}）`)
+  assert(cycFinal.board.tasks.every((t) => t.status === 'blocked' && t.error.includes('环路')), '环路任务全部 blocked 且注明原因')
+  assert(!cycFinal.messages.some((m) => m.stage === 'develop'), '环路计划不产生任何开发派发')
+  assert(cycFinal.messages.some((m) => m.stage === 'verify'), '环路场景仍执行集成验收（审查既有产出）')
+  assert((cycFinal.board.incomplete || []).length === 2, '终态对账记录未完成任务')
+  const cycAcc = await call('POST', '/ai-roundtable/api/board/task', { id: 't1', acceptance: 'accepted' })
+  assert(cycAcc.statusCode === 409 && !JSON.parse(cycAcc.text()).ok, '未完成任务验收被 409 门禁拦截')
+
+  // 集成二：未知依赖点名阻断
+  PLAN_OVERRIDE = '[{"id":"t1","title":"缺依赖","deps":["ghost"],"assignee":"a"}]'
+  assert(JSON.parse((await call('POST', '/ai-roundtable/api/start', { topic: '未知依赖测试', workflow: 'devteam' })).text()).ok, '未知依赖场景可以启动')
+  const unkFinal = await waitFinished()
+  assert(unkFinal?.board?.tasks?.[0]?.status === 'blocked' && unkFinal.board.tasks[0].error.includes('ghost'), '未知依赖任务被阻断并点名')
+
+  // 集成三：失败传播 + 终态对账 + 导出不报假成功
+  PLAN_OVERRIDE = null
+  FAIL_DEVELOP.add('t1')
+  assert(JSON.parse((await call('POST', '/ai-roundtable/api/start', { topic: '失败传播测试', workflow: 'devteam' })).text()).ok, '失败场景可以启动')
+  const failFinal = await waitFinished()
+  FAIL_DEVELOP.clear()
+  assert(failFinal?.board?.tasks?.[0]?.status === 'failed', '失败任务落为 failed')
+  assert(failFinal?.board?.tasks?.[1]?.status === 'blocked' && failFinal.board.tasks[1].blockedBy?.includes('t1'), '下游任务被传播阻断并记录 blockedBy')
+  assert((failFinal.board.incomplete || []).length === 2, '终态对账覆盖 failed 与 blocked')
+  assert(failFinal.stage?.includes('未达成'), `阶段标识暴露未达成（实际：${failFinal.stage}）`)
+  const failAcc1 = await call('POST', '/ai-roundtable/api/board/task', { id: 't1', acceptance: 'accepted' })
+  const failAcc2 = await call('POST', '/ai-roundtable/api/board/task', { id: 't2', acceptance: 'accepted' })
+  assert(failAcc1.statusCode === 409 && failAcc2.statusCode === 409, 'failed / blocked 任务验收均被 409 拦截')
+  const failReport = JSON.parse((await call('GET', '/ai-roundtable/api/export')).text())
+  assert(failReport.markdown.includes('终态对账') && failReport.markdown.includes('未整体交付'), 'Markdown 导出明确标注未交付，不报假成功')
 }
 
 dispose()
