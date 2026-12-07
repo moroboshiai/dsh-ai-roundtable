@@ -428,11 +428,11 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
 
 // 阶段 4：devteam 流程（澄清 → 架构 → 分解 → 波次开发 → 集成验收 + 工件层 + 看板）
 {
-  // 只留两个本地角色，避免已卸载网关的远程员工拖慢澄清阶段
+  // 只留两个本地角色，避免已卸载网关的远程员工拖慢澄清阶段；乙设为 lead 主理人（架构/分解/验收应由他担任）
   await call('POST', '/ai-roundtable/api/config', {
     participants: [
-      { id: 'a', name: '甲', providerId: 'dsh', color: '#7c8cff', enabled: true, role: '架构师' },
-      { id: 'b', name: '乙', providerId: 'dsh', color: '#f0b45c', enabled: true, role: '开发' },
+      { id: 'a', name: '甲', providerId: 'dsh', color: '#7c8cff', enabled: true, role: '开发' },
+      { id: 'b', name: '乙', providerId: 'dsh', color: '#f0b45c', enabled: true, lead: true, role: '架构师' },
     ],
   })
   const dt = JSON.parse((await call('POST', '/ai-roundtable/api/start', { topic: '写一个演示文件', workflow: 'devteam' })).text())
@@ -449,6 +449,8 @@ assert(over.error?.code === -32040 && /配额/.test(over.error.message), '超出
   assert(final && final.status === 'done', `devteam 流程正常结束（实际 ${final?.status}）`)
   assert(final.messages.length === 7, `澄清2 + 架构1 + 分解1 + 开发2 + 验收1 共 7 条发言（实际 ${final.messages.length}）`)
   assert(final.messages.some((m) => m.stage === 'verify'), '集成验收阶段已执行')
+  assert(final.messages.find((m) => m.stage === 'architect').speaker === 'b' && final.messages.find((m) => m.stage === 'plan').speaker === 'b' && final.messages.find((m) => m.stage === 'verify').speaker === 'b', 'lead 主理人担任架构/分解/验收（而非默认第一位参与者）')
+  assert(final.messages.find((m) => m.stage === 'verify').round === 6, '验收轮次按实际波次递增（澄清1+架构2+分解3+开发4,5 → 验收6），无魔法数字')
   assert(final.board?.tasks?.length === 2 && final.board.tasks.every((t) => t.status === 'done'), '看板两个任务全部完成')
   assert(final.board.tasks.every((t) => (t.artifacts || []).length === 1), '每个任务各交付 1 个工件')
   assert(final.board.tasks[1].status === 'done' && final.messages.findIndex((m) => m.stage === 'develop' && m.speaker === 'a') < final.messages.findIndex((m) => m.stage === 'develop' && m.speaker === 'b'), '依赖波次生效：t1 先于 t2 开发')

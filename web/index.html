@@ -653,7 +653,7 @@ function renderParticipantsSide() {
       <div class="pcard-h">
         <div class="avatar" style="width:28px;height:28px;border-radius:9px;font-size:12px;background:${p.color}">${esc((p.name || '?')[0])}</div>
         <div style="min-width:0">
-          <div class="nm">${esc(p.name)}</div>
+          <div class="nm">${p.lead ? '★ ' : ''}${esc(p.name)}</div>
           <div class="sub">${esc(p.providerLabel)} · ${esc(p.modelLabel)}</div>
         </div>
         <div class="switch ${p.enabled ? 'on' : ''}" data-toggle="${p.id}"></div>
@@ -773,6 +773,7 @@ function renderRoles() {
         <button class="mini ghost" data-rmove="${p.id}">删除</button>
         <button class="mini ghost" data-rup="${p.id}" ${i === 0 ? 'disabled' : ''}>上移</button>
         <button class="mini ghost" data-rdown="${p.id}" ${i === draft.participants.length - 1 ? 'disabled' : ''}>下移</button>
+        <button class="mini ${p.lead ? 'primary' : 'ghost'}" data-rlead="${p.id}" title="主理人担任：主持人 / 综合者 / 架构师 / 验收人">${p.lead ? '★ 主理人' : '☆ 设为主理'}</button>
       </div>
     </div>`).join('');
 
@@ -807,6 +808,15 @@ function renderRoles() {
   };
   box.querySelectorAll('[data-rup]').forEach(el => { el.onclick = () => move(el.dataset.rup, -1); });
   box.querySelectorAll('[data-rdown]').forEach(el => { el.onclick = () => move(el.dataset.rdown, 1); });
+  box.querySelectorAll('[data-rlead]').forEach(el => {
+    el.onclick = () => {
+      const id = el.dataset.rlead;
+      const target = draft.participants.find(x => x.id === id);
+      const turnOn = !target.lead;
+      draft.participants.forEach(x => { x.lead = turnOn && x.id === id; }); // 主理人唯一
+      renderRoles(); renderParticipantsSide();
+    };
+  });
 }
 
 /* ---------------- 数据 ---------------- */
@@ -820,7 +830,7 @@ function cloneDraft() {
     providers: JSON.parse(JSON.stringify(state.providers)),
     participants: JSON.parse(JSON.stringify(state.participants.map(p => ({
       id: p.id, name: p.name, providerId: p.providerId, model: p.model || '', color: p.color,
-      enabled: p.enabled !== false, role: p.role || '',
+      enabled: p.enabled !== false, lead: p.lead === true, role: p.role || '',
     })))),
   };
 }
